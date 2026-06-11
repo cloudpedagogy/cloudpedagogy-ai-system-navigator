@@ -357,6 +357,101 @@ h1 {
   margin-bottom: 0.5rem;
 }
 
+/* AI Assurance & Review Workspace Card */
+.workspace-card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid var(--accent-color);
+  border-radius: var(--border-radius);
+  margin-top: 2rem;
+  overflow: hidden;
+  position: relative;
+}
+
+.workspace-badge {
+  background: var(--accent-color);
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.25rem 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  width: fit-content;
+}
+
+.workspace-content {
+  padding: 1.5rem;
+}
+
+.workspace-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.workspace-title-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-title {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--accent-color);
+  margin: 0;
+}
+
+.workspace-subtitle {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 0.15rem;
+}
+
+.workspace-btn {
+  padding: 0.6rem 1.2rem !important;
+  font-size: 0.9rem !important;
+  white-space: nowrap;
+  align-self: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.workspace-description {
+  font-size: 0.95rem;
+  color: var(--text-color);
+  line-height: 1.6;
+  margin-bottom: 1.25rem;
+}
+
+.workspace-capabilities {
+  border-top: 1px solid var(--border-color);
+  padding-top: 1rem;
+}
+
+.workspace-caps-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+  letter-spacing: 0.05em;
+}
+
+@media (max-width: 768px) {
+  .workspace-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  .workspace-btn {
+    align-self: flex-start;
+  }
+}
+
 /* Responsive */
 @media (max-width: 600px) {
   h1 { font-size: 1.75rem; }

@@ -53,6 +53,36 @@ export function renderStepResults(
       <p>${pathway.finalOutcome}</p>
     </div>
 
+    <div class="workspace-card">
+      <div class="workspace-badge">Active Operational Environment</div>
+      <div class="workspace-content">
+        <div class="workspace-header">
+          <div class="workspace-title-group">
+            <h3 class="workspace-title">AI Assurance & Review Workspace</h3>
+            <div class="workspace-subtitle">Ecosystem Hub</div>
+          </div>
+          <a href="http://cloudpedagogy-ai-assurance-review-system.s3-website.eu-west-2.amazonaws.com/" 
+             target="_blank" 
+             rel="noopener noreferrer" 
+             class="btn btn-primary workspace-btn">
+            Launch workspace &nearrow;
+          </a>
+        </div>
+        <p class="workspace-description">
+          Seamlessly transition from strategic design to active system oversight. Use this unified human-in-the-loop operational environment to audit AI outputs, log evidence, assess governance fragility, and perform continuous risk evaluations tailored to your pathway.
+        </p>
+        <div class="workspace-capabilities">
+          <div class="workspace-caps-label">Key Workspace Capabilities</div>
+          <div class="output-tags">
+            <span class="output-tag">AI Output Review</span>
+            <span class="output-tag">Evidence & Grounding</span>
+            <span class="output-tag">Fragility Analysis</span>
+            <span class="output-tag">Operational Risk Evaluation</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div style="margin-top: 4rem; padding-top: 2rem; border-top: 1px solid var(--border-color);">
       <h3 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem;">Optional: Deepen governance and evidence</h3>
       <p style="color: var(--text-muted); margin-bottom: 2rem;">If you need more detailed governance, risk analysis, or institutional evidence, continue with these steps.</p>

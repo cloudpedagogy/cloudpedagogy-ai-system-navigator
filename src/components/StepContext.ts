@@ -6,13 +6,13 @@ export function renderStepContext(
   onNext: () => void
 ) {
   const options = [
-    { id: 'curriculum', name: 'Curriculum design', explanation: 'Aligning learning outcomes with AI capabilities.' },
-    { id: 'assessment', name: 'AI-aware assessment', explanation: 'Designing resilient and integrity-focused assessments.' },
-    { id: 'workflow-gov', name: 'AI workflow governance', explanation: 'Building human-in-the-loop operational processes.' },
-    { id: 'research', name: 'Research workflow', explanation: 'Governing AI use in academic and applied research.' },
-    { id: 'capability', name: 'Capability assessment', explanation: 'Measuring and developing AI readiness and skills.' },
-    { id: 'qa', name: 'QA / evidence preparation', explanation: 'Gathering evidence for quality assurance and audits.' },
-    { id: 'general', name: 'General exploration', explanation: 'Broad mapping of AI potential and foundations.' },
+    { id: 'curriculum', name: 'Curriculum design', explanation: 'Aligning educational design and learning outcomes with capability frameworks and institutional governance.' },
+    { id: 'assessment', name: 'AI-aware assessment', explanation: 'Designing academic integrity baselines and resilient assessments backed by auditable verification methods.' },
+    { id: 'workflow-gov', name: 'AI workflow governance', explanation: 'Implementing operational governance, robust human-in-the-loop protocols, and active risk oversight.' },
+    { id: 'research', name: 'Research workflow', explanation: 'Establishing ethical accountability, safety protocols, and strict oversight pathways for AI-supported research.' },
+    { id: 'capability', name: 'Capability assessment', explanation: 'Mapping organizational AI capabilities, measuring governance literacy, and baselining strategic readiness.' },
+    { id: 'qa', name: 'QA / evidence preparation', explanation: 'Compiling structured assurance evidence, building compliance trails, and preparing for external governance audits.' },
+    { id: 'general', name: 'General exploration', explanation: 'Establishing foundational system objects, initial risk baselines, and exploratory governance pathways.' },
   ];
 
   container.innerHTML = `
@@ -22,7 +22,7 @@ export function renderStepContext(
     </div>
     <div class="decision-guidance">
       <strong>Why this matters:</strong>
-      Selecting the right context ensures that governance requirements are balanced against innovation goals. A curriculum focus requires deeper alignment mapping, while a workflow focus emphasizes operational controls.
+      Selecting your system context maps out the precise oversight and accountability pathways required. Whether focusing on learning design or operational workflows, early contextual anchoring establishes a clear trajectory for assurance evidence, operational risk controls, and governance durability.
     </div>
     <div class="options-grid">
       ${options.map(opt => `

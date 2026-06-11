@@ -60,7 +60,9 @@ export const pathways: Pathway[] = [
       'gov-passport',
       'wf-gov-designer',
       'gov-risk-scanner',
+      'ai-ethics-review',
       'human-ai-decision',
+      'ai-incident-register',
       'gov-maturity'
     ],
     explanation: 'A rigorous pathway for establishing, auditing, and maturing your AI governance framework and operational workflows.',
@@ -93,8 +95,10 @@ export const pathways: Pathway[] = [
     },
     steps: [
       'gov-passport',
+      'ai-ethics-review',
       'research-wf',
       'human-ai-decision',
+      'ai-incident-register',
       'evidence-gen'
     ],
     explanation: 'Ensures that AI-supported research follows ethical protocols and maintains a clear record of human accountability.',
@@ -111,6 +115,7 @@ export const pathways: Pathway[] = [
     steps: [
       'gov-passport',
       'gov-risk-scanner',
+      'ai-incident-register',
       'evidence-gen',
       'prog-gov-dashboard'
     ],

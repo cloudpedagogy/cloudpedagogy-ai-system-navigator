@@ -126,6 +126,38 @@ export const tools: Tool[] = [
     outputs: ['Maturity Level', 'Evolution Roadmap'],
     launchUrl: 'http://cloudpedagogy-ai-governance-maturity-assessment.s3-website.eu-west-2.amazonaws.com/',
   },
+  {
+    id: 'ai-ethics-review',
+    name: 'AI Ethics Review System',
+    layer: '1',
+    category: 'Governance Engineering',
+    description: 'Conduct structured ethical and governance reviews of AI systems before deployment, adoption, procurement, or institutional approval.',
+    whenToUse: 'Use when you need to assess an AI system’s ethical risks, governance controls, human oversight, transparency, accountability, and readiness before it is approved or used.',
+    rationale: 'Supports pre-deployment assurance by helping users examine whether an AI-supported system is ethically appropriate, governable, and aligned with responsible Human–AI capability.',
+    outputs: [
+      'Ethics review record',
+      'Governance assessment',
+      'Risk and oversight summary',
+      'Review evidence'
+    ],
+    launchUrl: 'http://cloudpedagogy-ai-ethics-review.s3-website.eu-west-2.amazonaws.com/#/frameworks',
+  },
+  {
+    id: 'ai-incident-register',
+    name: 'AI Incident Register',
+    layer: '1',
+    category: 'Governance Engineering',
+    description: 'Record, monitor, and review AI-related incidents, near misses, governance concerns, and operational failures.',
+    whenToUse: 'Use when an AI-supported system is already in use and you need to document incidents, failures, unexpected outputs, harms, near misses, or governance concerns.',
+    rationale: 'Supports post-deployment monitoring, accountability, organisational learning, and continuous improvement of AI-supported systems.',
+    outputs: [
+      'AI incident record',
+      'Incident severity summary',
+      'Governance concern log',
+      'Improvement evidence'
+    ],
+    launchUrl: 'http://cloudpedagogy-ai-incident-register.s3-website.eu-west-2.amazonaws.com/',
+  },
 
   // Layer 2 — Design Systems
   {

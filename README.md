@@ -9,6 +9,7 @@ This is NOT just a tool selector. It is a guided decision system that:
 - Reduces uncertainty about AI use through clear decision guidance.
 - Recommends a structured pathway of CloudPedagogy tools.
 - Explains WHY each tool is needed and what outputs to expect.
+- Connects recommendations to linked operational workspaces, including the active **AI Assurance & Review System**, to immediately transition from design to active system oversight.
 - Produces a tangible final outcome and an exported roadmap.
 
 ## 🌐 Live Hosted Version
