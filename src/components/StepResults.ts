@@ -1,62 +1,105 @@
 import type { Tool } from '../data/tools';
 import type { Pathway, PathwayRecommendation, TailoredTool } from '../data/pathways';
 import { recommendPathway } from '../data/pathways';
+import type { SystemProfile } from '../storage/types';
+import { escapeHtml } from '../storage/validation';
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+export interface StepResultsOptions {
+  profile?: SystemProfile;
+  onReset?: () => void;
+  onExportMarkdown?: () => void;
+  onExportJson?: () => void;
+  onSaveAssessment?: () => void;
 }
 
 export function renderStepResults(
   container: HTMLElement, 
   recommendationOrPathway: PathwayRecommendation | Pathway, 
-  pathwayToolsOrReset?: Tool[] | (() => void),
+  pathwayToolsOrResetOrOptions?: Tool[] | (() => void) | StepResultsOptions,
   onResetOrExport?: () => void,
-  onExportHandler?: () => void
+  onExportHandler?: () => void,
+  options?: StepResultsOptions
 ) {
   let recommendation: PathwayRecommendation;
   let onReset: () => void;
-  let onExport: () => void;
+  let onExportMarkdown: () => void;
+  let onExportJson: (() => void) | undefined;
+  let onSaveAssessment: (() => void) | undefined;
+  let profile: SystemProfile | undefined;
 
-  if ('recommendedTools' in recommendationOrPathway) {
+  if (typeof pathwayToolsOrResetOrOptions === 'object' && !Array.isArray(pathwayToolsOrResetOrOptions) && pathwayToolsOrResetOrOptions !== null) {
+    // Options object passed as 3rd parameter
+    recommendation = recommendationOrPathway as PathwayRecommendation;
+    profile = pathwayToolsOrResetOrOptions.profile;
+    onReset = pathwayToolsOrResetOrOptions.onReset || (() => {});
+    onExportMarkdown = pathwayToolsOrResetOrOptions.onExportMarkdown || (() => {});
+    onExportJson = pathwayToolsOrResetOrOptions.onExportJson;
+    onSaveAssessment = pathwayToolsOrResetOrOptions.onSaveAssessment;
+  } else if ('recommendedTools' in recommendationOrPathway) {
     recommendation = recommendationOrPathway;
-    onReset = pathwayToolsOrReset as () => void;
-    onExport = onResetOrExport as () => void;
+    onReset = pathwayToolsOrResetOrOptions as () => void;
+    onExportMarkdown = onResetOrExport as () => void;
+    if (options) {
+      profile = options.profile;
+      onExportJson = options.onExportJson;
+      onSaveAssessment = options.onSaveAssessment;
+    }
   } else {
     // Legacy signature compatibility
     const pathway = recommendationOrPathway;
     onReset = onResetOrExport as () => void;
-    onExport = onExportHandler as () => void;
-    // Derive a recommendation
+    onExportMarkdown = onExportHandler as () => void;
     const context = pathway.triggers.context[0] || 'general';
     const stage = pathway.triggers.stage[0] || 'exploring';
     const outputs = pathway.triggers.output || [];
     recommendation = recommendPathway(context, stage, outputs);
+    if (options) {
+      profile = options.profile;
+      onExportJson = options.onExportJson;
+      onSaveAssessment = options.onSaveAssessment;
+    }
   }
 
   const { pathway, recommendedTools, optionalTools } = recommendation;
+  const hasProfileData = profile && (profile.systemName || profile.department || profile.responsibleRole || (profile.indicativeRisk && profile.indicativeRisk !== 'unassigned') || profile.description);
 
   container.innerHTML = `
     <div class="step-header">
       <h2 class="step-title" tabindex="-1">Recommended Pathway</h2>
       <div class="pathway-summary">
-        <div class="pathway-name">${pathway.name}</div>
-        <p class="step-description">${pathway.explanation}</p>
+        <div class="pathway-name">${escapeHtml(pathway.name)}</div>
+        <p class="step-description">${escapeHtml(pathway.explanation)}</p>
         <div class="selection-tags">
-          <span class="selection-pill"><strong>Context:</strong> ${recommendation.context}</span>
-          <span class="selection-pill"><strong>Stage:</strong> ${recommendation.stage}</span>
-          <span class="selection-pill"><strong>Outputs:</strong> ${recommendation.outputs.join(', ') || 'None selected'}</span>
+          <span class="selection-pill"><strong>Context:</strong> ${escapeHtml(recommendation.context)}</span>
+          <span class="selection-pill"><strong>Stage:</strong> ${escapeHtml(recommendation.stage)}</span>
+          <span class="selection-pill"><strong>Outputs:</strong> ${escapeHtml(recommendation.outputs.join(', ') || 'None selected')}</span>
         </div>
+
+        ${hasProfileData ? `
+          <div class="profile-summary-card">
+            <div class="profile-summary-header">
+              <div class="profile-summary-title">
+                <span class="profile-label">System Profile:</span>
+                <strong>${escapeHtml(profile?.systemName || 'Unspecified System')}</strong>
+              </div>
+              ${profile?.indicativeRisk && profile.indicativeRisk !== 'unassigned' ? `
+                <span class="risk-badge risk-${escapeHtml(profile.indicativeRisk)}">${escapeHtml(profile.indicativeRisk.toUpperCase())} RISK*</span>
+              ` : ''}
+            </div>
+            <div class="profile-summary-details">
+              ${profile?.department ? `<span class="profile-pill"><strong>Department:</strong> ${escapeHtml(profile.department)}</span>` : ''}
+              ${profile?.responsibleRole ? `<span class="profile-pill"><strong>Role:</strong> ${escapeHtml(profile.responsibleRole)}</span>` : ''}
+            </div>
+            ${profile?.description ? `<p class="profile-summary-desc">${escapeHtml(profile.description)}</p>` : ''}
+            <div class="profile-risk-note">* Indicative classification only; not a formal legal or regulatory determination.</div>
+          </div>
+        ` : ''}
       </div>
     </div>
 
     <div class="stage-guidance-card">
-      <div class="stage-guidance-title">Stage-Aware Guidance (${recommendation.stage})</div>
-      <p class="stage-guidance-text">${recommendation.stageGuidance}</p>
+      <div class="stage-guidance-title">Stage-Aware Guidance (${escapeHtml(recommendation.stage)})</div>
+      <p class="stage-guidance-text">${escapeHtml(recommendation.stageGuidance)}</p>
     </div>
 
     ${recommendation.outputGuidance && recommendation.outputGuidance.length > 0 ? `
@@ -89,8 +132,8 @@ export function renderStepResults(
             <div class="tool-content">
               <div class="tool-header">
                 <div class="tool-title-group">
-                  <div class="tool-title">${tool.name}</div>
-                  <span class="role-badge ${roleClass}">${roleLabel}</span>
+                  <div class="tool-title">${escapeHtml(tool.name)}</div>
+                  <span class="role-badge ${roleClass}">${escapeHtml(roleLabel)}</span>
                 </div>
                 ${tool.launchUrl !== '#' ? `
                   <a href="${tool.launchUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">Launch tool</a>
@@ -98,23 +141,17 @@ export function renderStepResults(
                   <span class="tool-status-badge">Specification / In Development</span>
                 `}
               </div>
-              <div class="tool-rationale">${rationale}</div>
+              <div class="tool-rationale">${escapeHtml(rationale)}</div>
               <div class="tool-outputs">
                 <div class="output-label">Expected Outputs</div>
                 <div class="output-tags">
-                  ${tool.outputs.map(o => `<span class="output-tag">${o}</span>`).join('')}
+                  ${tool.outputs.map(o => `<span class="output-tag">${escapeHtml(o)}</span>`).join('')}
                 </div>
               </div>
             </div>
           </div>
         `;
       }).join('')}
-    </div>
-
-    <div class="outcome-card">
-      <div class="outcome-title">Final Outcome</div>
-      <p><strong>This is what you will achieve:</strong></p>
-      <p>${pathway.finalOutcome}</p>
     </div>
 
     <div class="workspace-card">
@@ -162,7 +199,7 @@ export function renderStepResults(
                   <div class="tool-content">
                     <div class="tool-header">
                       <div class="tool-title-group">
-                        <div class="tool-title">${tool.name}</div>
+                        <div class="tool-title">${escapeHtml(tool.name)}</div>
                         <span class="role-badge role-supporting">Supporting</span>
                       </div>
                       ${tool.launchUrl !== '#' ? `
@@ -171,11 +208,11 @@ export function renderStepResults(
                         <span class="tool-status-badge">Specification / In Development</span>
                       `}
                     </div>
-                    <div class="tool-rationale">${rationale}</div>
+                    <div class="tool-rationale">${escapeHtml(rationale)}</div>
                     <div class="tool-outputs">
                       <div class="output-label">Expected Outputs</div>
                       <div class="output-tags">
-                        ${tool.outputs.map(o => `<span class="output-tag">${o}</span>`).join('')}
+                        ${tool.outputs.map(o => `<span class="output-tag">${escapeHtml(o)}</span>`).join('')}
                       </div>
                     </div>
                   </div>
@@ -189,15 +226,38 @@ export function renderStepResults(
 
     <div class="advisory-notice">
       <strong>Advisory Notice:</strong>
-      ${recommendation.disclaimer}
+      ${escapeHtml(recommendation.disclaimer)}
     </div>
 
-    <div class="button-group" style="margin-top: 3rem;">
+    <div class="button-group" style="margin-top: 3rem; flex-wrap: wrap; gap: 0.75rem;">
       <button class="btn btn-secondary" id="reset-btn" type="button">Start Over</button>
+      <button class="btn btn-secondary" id="save-assessment-btn" type="button">Save Assessment</button>
+      <button class="btn btn-secondary" id="export-json-btn" type="button">Export JSON</button>
       <button class="btn btn-primary" id="export-btn" type="button">Export pathway</button>
     </div>
+    <div id="save-feedback-msg" class="save-feedback-msg" role="status" aria-live="polite"></div>
   `;
 
   container.querySelector('#reset-btn')?.addEventListener('click', onReset);
-  container.querySelector('#export-btn')?.addEventListener('click', onExport);
+  container.querySelector('#export-btn')?.addEventListener('click', onExportMarkdown);
+
+  const saveBtn = container.querySelector<HTMLButtonElement>('#save-assessment-btn');
+  const feedbackMsg = container.querySelector<HTMLElement>('#save-feedback-msg');
+
+  if (saveBtn) {
+    saveBtn.addEventListener('click', () => {
+      if (onSaveAssessment) {
+        onSaveAssessment();
+        if (feedbackMsg) {
+          feedbackMsg.textContent = '✓ Assessment saved to browser history';
+          feedbackMsg.className = 'save-feedback-msg text-success';
+        }
+      }
+    });
+  }
+
+  const exportJsonBtn = container.querySelector<HTMLButtonElement>('#export-json-btn');
+  if (exportJsonBtn && onExportJson) {
+    exportJsonBtn.addEventListener('click', onExportJson);
+  }
 }

@@ -5,6 +5,7 @@ describe('Wizard navigation, selection state, and accessibility', () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {
+    localStorage.clear();
     document.body.innerHTML = '<div id="app"></div>';
     container = document.getElementById('app') as HTMLDivElement;
   });
@@ -300,5 +301,178 @@ describe('Wizard navigation, selection state, and accessibility', () => {
     expect(outputCard).toBeDefined();
     expect(outputCard?.textContent).toContain('Deliverable Guidance & Tailoring Notes');
     expect(outputCard?.textContent).toContain('student AI usage boundaries');
+  });
+
+  it('captures optional system profile fields on Step 1', () => {
+    const app = new App('app');
+    app.init();
+
+    const nameInput = container.querySelector<HTMLInputElement>('#profile-system-name');
+    const deptInput = container.querySelector<HTMLInputElement>('#profile-department');
+    const riskSelect = container.querySelector<HTMLSelectElement>('#profile-indicative-risk');
+    const descTextarea = container.querySelector<HTMLTextAreaElement>('#profile-description');
+
+    expect(nameInput).toBeDefined();
+    expect(deptInput).toBeDefined();
+    expect(riskSelect).toBeDefined();
+    expect(descTextarea).toBeDefined();
+
+    nameInput!.value = 'Student Chatbot';
+    nameInput!.dispatchEvent(new Event('input'));
+
+    deptInput!.value = 'Computer Science';
+    deptInput!.dispatchEvent(new Event('input'));
+
+    riskSelect!.value = 'medium';
+    riskSelect!.dispatchEvent(new Event('change'));
+
+    descTextarea!.value = 'Provides interactive coding help';
+    descTextarea!.dispatchEvent(new Event('input'));
+
+    const profile = app.getState().profile;
+    expect(profile?.systemName).toBe('Student Chatbot');
+    expect(profile?.department).toBe('Computer Science');
+    expect(profile?.indicativeRisk).toBe('medium');
+    expect(profile?.description).toBe('Provides interactive coding help');
+  });
+
+  it('autosaves draft to localStorage and restores valid draft state on app restart', () => {
+    const app1 = new App('app');
+    app1.init();
+
+    // Fill profile on Step 1
+    const nameInput = container.querySelector<HTMLInputElement>('#profile-system-name');
+    nameInput!.value = 'Lab AI Assistant';
+    nameInput!.dispatchEvent(new Event('input'));
+
+    container.querySelector<HTMLButtonElement>('#start-btn')?.click();
+
+    // Select context on Step 2
+    const ctx = container.querySelector<HTMLInputElement>('#context-research');
+    ctx!.checked = true;
+    ctx!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    // Select stage on Step 3
+    const stage = container.querySelector<HTMLInputElement>('#stage-developing');
+    stage!.checked = true;
+    stage!.dispatchEvent(new Event('change'));
+
+    // Verify localStorage has saved draft at step 3
+    const rawDraft = localStorage.getItem('cloudpedagogy_navigator_draft_v1');
+    expect(rawDraft).not.toBeNull();
+    const parsedDraft = JSON.parse(rawDraft!);
+    expect(parsedDraft.step).toBe(3);
+    expect(parsedDraft.context).toBe('research');
+    expect(parsedDraft.stage).toBe('developing');
+    expect(parsedDraft.profile.systemName).toBe('Lab AI Assistant');
+
+    // Simulate page reload / new App instance
+    document.body.innerHTML = '<div id="app"></div>';
+    const app2 = new App('app');
+    app2.init();
+
+    // Verify restored state
+    expect(app2.getState().step).toBe(3);
+    expect(app2.getState().context).toBe('research');
+    expect(app2.getState().stage).toBe('developing');
+    expect(app2.getState().profile?.systemName).toBe('Lab AI Assistant');
+
+    // Check DOM heading shows Step 3 title
+    const title = document.querySelector('.step-title');
+    expect(title?.textContent).toBe('Where are you in your process?');
+  });
+
+  it('renders system profile on Step 5, saves assessment, and manages history via modal', () => {
+    // Mock window.confirm for deletion confirmation
+    const originalConfirm = window.confirm;
+    window.confirm = () => true;
+
+    try {
+      const app = new App('app');
+      app.init();
+
+      // Step 1: fill profile
+      const nameInput = container.querySelector<HTMLInputElement>('#profile-system-name');
+      nameInput!.value = 'Ethics Review Pilot';
+      nameInput!.dispatchEvent(new Event('input'));
+      const riskSelect = container.querySelector<HTMLSelectElement>('#profile-indicative-risk');
+      riskSelect!.value = 'high';
+      riskSelect!.dispatchEvent(new Event('change'));
+
+      container.querySelector<HTMLButtonElement>('#start-btn')?.click();
+
+      // Step 2: Context
+      const ctx = container.querySelector<HTMLInputElement>('#context-research');
+      ctx!.checked = true;
+      ctx!.dispatchEvent(new Event('change'));
+      container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+      // Step 3: Stage
+      const stage = container.querySelector<HTMLInputElement>('#stage-governance');
+      stage!.checked = true;
+      stage!.dispatchEvent(new Event('change'));
+      container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+      // Step 4: Outputs
+      const out = container.querySelector<HTMLInputElement>('#output-decision-record');
+      out!.checked = true;
+      out!.dispatchEvent(new Event('change'));
+      container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+      // Step 5: Verify profile summary
+      expect(app.getState().step).toBe(5);
+      const profileCard = container.querySelector('.profile-summary-card');
+      expect(profileCard).toBeDefined();
+      expect(profileCard?.textContent).toContain('Ethics Review Pilot');
+      expect(profileCard?.textContent).toContain('HIGH RISK');
+
+      // Save assessment
+      const saveBtn = container.querySelector<HTMLButtonElement>('#save-assessment-btn');
+      expect(saveBtn).toBeDefined();
+      saveBtn?.click();
+
+      const feedback = container.querySelector('.save-feedback-msg');
+      expect(feedback?.textContent).toContain('Assessment saved to browser history');
+
+      const savedBadge = container.querySelector('.saved-count-badge');
+      expect(savedBadge?.textContent).toBe('1');
+
+      // Open Saved Assessments Modal via Header button
+      const headerBtn = container.querySelector<HTMLButtonElement>('#header-saved-btn');
+      headerBtn?.click();
+
+      const modal = document.querySelector('#saved-assessments-modal');
+      expect(modal).toBeDefined();
+      expect(modal?.textContent).toContain('Ethics Review Pilot');
+      expect(modal?.textContent).toContain('HIGH RISK');
+
+      // Test Duplicate as Draft
+      const duplicateBtn = modal?.querySelector<HTMLButtonElement>('.btn-duplicate');
+      expect(duplicateBtn).toBeDefined();
+      duplicateBtn?.click();
+
+      // Verify app navigated to Step 1 with duplicate draft
+      expect(app.getState().step).toBe(1);
+      expect(app.getState().profile?.systemName).toBe('Ethics Review Pilot (Copy)');
+      expect(app.getState().context).toBe('research');
+
+      // Open modal again and test Delete
+      headerBtn?.click();
+      const updatedModal = document.querySelector('#saved-assessments-modal');
+      const deleteBtn = updatedModal?.querySelector<HTMLButtonElement>('.btn-delete');
+      expect(deleteBtn).toBeDefined();
+      deleteBtn?.click();
+
+      // Verify empty state in modal
+      expect(updatedModal?.textContent).toContain('No saved assessments found');
+
+      // Close modal
+      const closeBtn = updatedModal?.querySelector<HTMLButtonElement>('#modal-close-btn');
+      closeBtn?.click();
+      expect(document.querySelector('#saved-assessments-modal')).toBeNull();
+    } finally {
+      window.confirm = originalConfirm;
+    }
   });
 });

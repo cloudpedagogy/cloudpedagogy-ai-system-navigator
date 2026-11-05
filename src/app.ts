@@ -6,24 +6,31 @@ import { renderStepContext } from './components/StepContext';
 import { renderStepStage } from './components/StepStage';
 import { renderStepOutput } from './components/StepOutput';
 import { renderStepResults } from './components/StepResults';
+import { renderSavedAssessmentsModal } from './components/SavedAssessmentsModal';
+import type { SystemProfile, SavedAssessment } from './storage/types';
+import { storageService } from './storage/storage';
 
 export interface AppState {
   step: number;
   context: string;
   stage: string;
   outputs: string[];
+  profile?: SystemProfile;
 }
 
 export function generateMarkdown(
   recommendationOrState: PathwayRecommendation | AppState,
   pathwayArg?: Pathway,
-  pathwayToolsArg?: Tool[]
+  pathwayToolsArg?: Tool[],
+  profileArg?: SystemProfile
 ): string {
-  // Support both new PathwayRecommendation signature and legacy (state, pathway, tools) signature
+  const profile = profileArg || ('profile' in recommendationOrState ? recommendationOrState.profile : undefined);
+  const hasProfile = profile && (profile.systemName || profile.department || profile.responsibleRole || (profile.indicativeRisk && profile.indicativeRisk !== 'unassigned') || profile.description);
+
+  // Support legacy (state, pathway, tools) signature
   if (!('recommendedTools' in recommendationOrState)) {
     const state = recommendationOrState;
     if (pathwayArg && pathwayToolsArg) {
-      // Legacy signature format
       return `# CloudPedagogy AI System Navigator - Export
 
 ## Pathway: ${pathwayArg.name}
@@ -34,7 +41,14 @@ ${pathwayArg.explanation}
 - **Context:** ${state.context}
 - **Stage:** ${state.stage}
 - **Desired Outputs:** ${state.outputs.join(', ')}
-
+${hasProfile ? `
+### System Profile
+${profile?.systemName ? `- **System Name:** ${profile.systemName}` : ''}
+${profile?.department ? `- **Department / Context:** ${profile.department}` : ''}
+${profile?.responsibleRole ? `- **Responsible Role:** ${profile.responsibleRole}` : ''}
+${profile?.indicativeRisk && profile.indicativeRisk !== 'unassigned' ? `- **Indicative Risk Classification:** ${profile.indicativeRisk.toUpperCase()} (User-supplied indicative classification only; not a formal legal or regulatory determination)` : ''}
+${profile?.description ? `- **Description:** ${profile.description}` : ''}
+` : ''}
 ---
 
 ## Recommended Steps
@@ -75,7 +89,14 @@ ${pathway.explanation}
 - **Context:** ${context}
 - **Stage:** ${stage}
 - **Desired Outputs:** ${outputs.join(', ')}
-
+${hasProfile ? `
+### System Profile
+${profile?.systemName ? `- **System Name:** ${profile.systemName}` : ''}
+${profile?.department ? `- **Department / Context:** ${profile.department}` : ''}
+${profile?.responsibleRole ? `- **Responsible Role:** ${profile.responsibleRole}` : ''}
+${profile?.indicativeRisk && profile.indicativeRisk !== 'unassigned' ? `- **Indicative Risk Classification:** ${profile.indicativeRisk.toUpperCase()} (User-supplied indicative classification only; not a formal legal or regulatory determination)` : ''}
+${profile?.description ? `- **Description:** ${profile.description}` : ''}
+` : ''}
 ### Stage Guidance
 ${stageGuidance}
 ${outputGuidance && outputGuidance.length > 0 ? `
@@ -132,9 +153,11 @@ export class App {
     context: '',
     stage: '',
     outputs: [],
+    profile: {},
   };
 
   private container: HTMLElement;
+  private modalCleanup?: () => void;
 
   constructor(containerId: string) {
     const el = document.getElementById(containerId);
@@ -143,6 +166,16 @@ export class App {
   }
 
   public init() {
+    const draft = storageService.loadDraft();
+    if (draft) {
+      this.state = {
+        step: draft.step,
+        context: draft.context,
+        stage: draft.stage,
+        outputs: [...draft.outputs],
+        profile: draft.profile || {},
+      };
+    }
     this.render();
   }
 
@@ -152,6 +185,13 @@ export class App {
 
   private setState(newState: Partial<AppState>) {
     this.state = { ...this.state, ...newState };
+    storageService.saveDraft({
+      step: this.state.step,
+      context: this.state.context,
+      stage: this.state.stage,
+      outputs: this.state.outputs,
+      profile: this.state.profile || {},
+    });
     this.render();
   }
 
@@ -164,30 +204,50 @@ export class App {
   }
 
   private reset() {
-    this.setState({
+    this.state = {
       step: 1,
       context: '',
       stage: '',
       outputs: [],
-    });
+      profile: {},
+    };
+    storageService.clearDraft();
+    this.render();
   }
 
   private render() {
     this.container.innerHTML = '';
     
+    const savedCount = storageService.getSavedAssessments().length;
+
     const header = document.createElement('header');
     header.innerHTML = `
-      <div class="logo">CloudPedagogy</div>
+      <div class="header-top">
+        <div class="logo">CloudPedagogy</div>
+        <button type="button" class="header-saved-btn" id="header-saved-btn">
+          Saved Assessments <span class="saved-count-badge">${savedCount}</span>
+        </button>
+      </div>
       <h1>System Navigator</h1>
     `;
     this.container.appendChild(header);
+
+    header.querySelector('#header-saved-btn')?.addEventListener('click', () => {
+      this.openSavedModal();
+    });
 
     const stepContainer = document.createElement('div');
     stepContainer.className = 'step-container';
 
     switch (this.state.step) {
       case 1:
-        renderStepStart(stepContainer, () => this.nextStep());
+        renderStepStart(
+          stepContainer, 
+          () => this.nextStep(),
+          this.state.profile || {},
+          (updatedProfile) => this.setState({ profile: updatedProfile }),
+          () => this.openSavedModal()
+        );
         break;
       case 2:
         renderStepContext(
@@ -229,8 +289,13 @@ export class App {
         renderStepResults(
           stepContainer,
           recommendation,
-          () => this.reset(),
-          () => this.exportMarkdown(recommendation)
+          {
+            profile: this.state.profile,
+            onReset: () => this.reset(),
+            onExportMarkdown: () => this.exportMarkdown(recommendation),
+            onExportJson: () => this.exportJson(recommendation),
+            onSaveAssessment: () => this.saveCurrentAssessment(recommendation),
+          }
         );
         break;
       }
@@ -245,8 +310,49 @@ export class App {
     }
   }
 
+  private saveCurrentAssessment(recommendation: PathwayRecommendation) {
+    storageService.saveAssessment({
+      profile: this.state.profile || {},
+      selections: {
+        context: this.state.context,
+        stage: this.state.stage,
+        outputs: this.state.outputs,
+      },
+      pathwayId: recommendation.pathway.id,
+      pathwayName: recommendation.pathway.name,
+      title: this.state.profile?.systemName || recommendation.pathway.name,
+    });
+    const badge = this.container.querySelector('.saved-count-badge');
+    if (badge) {
+      badge.textContent = String(storageService.getSavedAssessments().length);
+    }
+  }
+
+  private exportJson(recommendation: PathwayRecommendation) {
+    const jsonStr = storageService.exportAssessmentAsJson({
+      profile: this.state.profile || {},
+      selections: {
+        context: this.state.context,
+        stage: this.state.stage,
+        outputs: this.state.outputs,
+      },
+      pathwayId: recommendation.pathway.id,
+      pathwayName: recommendation.pathway.name,
+    });
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const cleanName = (this.state.profile?.systemName || recommendation.pathway.id)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-');
+    a.download = `navigator-assessment-${cleanName}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   private exportMarkdown(recommendation: PathwayRecommendation) {
-    const content = generateMarkdown(recommendation);
+    const content = generateMarkdown(recommendation, undefined, undefined, this.state.profile);
     const blob = new Blob([content], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -254,5 +360,49 @@ export class App {
     a.download = `pathway-${recommendation.pathway.id}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  private openSavedModal() {
+    if (this.modalCleanup) {
+      this.modalCleanup();
+    }
+    this.modalCleanup = renderSavedAssessmentsModal(document.body, {
+      onClose: () => {
+        if (this.modalCleanup) {
+          this.modalCleanup();
+          this.modalCleanup = undefined;
+        }
+      },
+      onReopen: (assessment: SavedAssessment) => {
+        this.setState({
+          step: 5,
+          context: assessment.selections.context,
+          stage: assessment.selections.stage,
+          outputs: [...assessment.selections.outputs],
+          profile: { ...assessment.profile },
+        });
+      },
+      onDuplicate: (assessment: SavedAssessment) => {
+        const copyName = assessment.profile.systemName
+          ? `${assessment.profile.systemName} (Copy)`
+          : 'Copy of Assessment';
+        this.setState({
+          step: 1,
+          context: assessment.selections.context,
+          stage: assessment.selections.stage,
+          outputs: [...assessment.selections.outputs],
+          profile: {
+            ...assessment.profile,
+            systemName: copyName,
+          },
+        });
+      },
+      onImportSuccess: () => {
+        const badge = this.container.querySelector('.saved-count-badge');
+        if (badge) {
+          badge.textContent = String(storageService.getSavedAssessments().length);
+        }
+      },
+    });
   }
 }

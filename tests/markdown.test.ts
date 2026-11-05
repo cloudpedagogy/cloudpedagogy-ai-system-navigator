@@ -96,4 +96,24 @@ describe('Markdown export regression tests', () => {
     expect(md).toContain('### Deliverable Guidance');
     expect(md).toContain('pedagogical usage boundaries');
   });
+
+  it('includes System Profile section in markdown export when profile data is provided', () => {
+    const rec = recommendPathway('assessment', 'governance', ['risk-profile']);
+    const profile = {
+      systemName: 'Automated Essay Grader',
+      department: 'School of Education',
+      responsibleRole: 'Assessment Lead',
+      indicativeRisk: 'high',
+      description: 'AI model providing formative and summative feedback on student essays.',
+    };
+
+    const md = generateMarkdown(rec, undefined, undefined, profile);
+
+    expect(md).toContain('### System Profile');
+    expect(md).toContain('- **System Name:** Automated Essay Grader');
+    expect(md).toContain('- **Department / Context:** School of Education');
+    expect(md).toContain('- **Responsible Role:** Assessment Lead');
+    expect(md).toContain('- **Indicative Risk Classification:** HIGH (User-supplied indicative classification only; not a formal legal or regulatory determination)');
+    expect(md).toContain('- **Description:** AI model providing formative and summative feedback on student essays.');
+  });
 });
