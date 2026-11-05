@@ -272,4 +272,33 @@ describe('Wizard navigation, selection state, and accessibility', () => {
     expect(updatedPrimaryTitles).toContain('Curriculum Change Manager');
     expect(updatedPrimaryTitles).toContain('Evidence Pack Generator');
   });
+
+  it('displays Deliverable Guidance card on Step 5 when AI Usage Guidance is selected', () => {
+    const app = new App('app');
+    app.init();
+    // Step 1 -> 2
+    container.querySelector<HTMLButtonElement>('#start-btn')?.click();
+    // Step 2: Assessment
+    const ctx = container.querySelector<HTMLInputElement>('#context-assessment');
+    ctx!.checked = true;
+    ctx!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+    // Step 3: Developing
+    const stage = container.querySelector<HTMLInputElement>('#stage-developing');
+    stage!.checked = true;
+    stage!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+    // Step 4: AI Usage Guidance
+    const outGuidance = container.querySelector<HTMLInputElement>('#output-ai-usage-guidance');
+    outGuidance!.checked = true;
+    outGuidance!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    // Verify Step 5
+    expect(app.getState().step).toBe(5);
+    const outputCard = container.querySelector('.output-guidance-card');
+    expect(outputCard).toBeDefined();
+    expect(outputCard?.textContent).toContain('Deliverable Guidance & Tailoring Notes');
+    expect(outputCard?.textContent).toContain('student AI usage boundaries');
+  });
 });

@@ -203,12 +203,66 @@ describe('Pathways regression tests', () => {
       expect(idsC).toContain('human-ai-decision');
     });
 
-    it('enforces dependency-aware tool ordering by layer', () => {
-      const rec = recommendPathway('workflow-gov', 'governance', ['qa-evidence', 'decision-record']);
-      const layers = rec.recommendedTools.map(t => Number(t.tool.layer));
-      for (let i = 0; i < layers.length - 1; i++) {
-        expect(layers[i]).toBeLessThanOrEqual(layers[i + 1]);
-      }
+    it('preserves chronological workflow sequence rather than numerical layer ordering', () => {
+      // 1. Curriculum: Alignment (Layer 2) must precede Refactoring (Layer 2)
+      const currRec = recommendPathway('curriculum', 'developing', ['structured-workflow']);
+      const currIds = currRec.recommendedTools.map(t => t.tool.id);
+      const alignIdx = currIds.indexOf('curr-alignment');
+      const refactorIdx = currIds.indexOf('curr-refactor');
+      expect(alignIdx).toBeGreaterThanOrEqual(0);
+      expect(refactorIdx).toBeGreaterThanOrEqual(0);
+      expect(alignIdx).toBeLessThan(refactorIdx);
+
+      // 2. Assessment: Assessment Design Engine (Layer 2) must precede AI Integrity Design Tool (Layer 2)
+      const assessRec = recommendPathway('assessment', 'developing', ['ai-usage-guidance']);
+      const assessIds = assessRec.recommendedTools.map(t => t.tool.id);
+      const designIdx = assessIds.indexOf('assessment-design');
+      const integrityIdx = assessIds.indexOf('ai-integrity');
+      expect(designIdx).toBeGreaterThanOrEqual(0);
+      expect(integrityIdx).toBeGreaterThanOrEqual(0);
+      expect(designIdx).toBeLessThan(integrityIdx);
+
+      // 3. Research: Research Workflow Engine (Layer 2) must precede Human-AI Decision Record and Incident Register (Layer 1B)
+      const researchRec = recommendPathway('research', 'reviewing', ['decision-record']);
+      const researchIds = researchRec.recommendedTools.map(t => t.tool.id);
+      const wfIdx = researchIds.indexOf('research-wf');
+      const decisionIdx = researchIds.indexOf('human-ai-decision');
+      const incidentIdx = researchIds.indexOf('ai-incident-register');
+      expect(wfIdx).toBeGreaterThanOrEqual(0);
+      expect(decisionIdx).toBeGreaterThanOrEqual(0);
+      expect(incidentIdx).toBeGreaterThanOrEqual(0);
+      expect(wfIdx).toBeLessThan(decisionIdx);
+      expect(wfIdx).toBeLessThan(incidentIdx);
+
+      // 4. Evidence compilation follows the activities generating its evidence
+      const qaRec = recommendPathway('curriculum', 'governance', ['qa-evidence', 'risk-profile']);
+      const qaIds = qaRec.recommendedTools.map(t => t.tool.id);
+      const evidenceIdx = qaIds.indexOf('evidence-gen');
+      const riskScannerIdx = qaIds.indexOf('gov-risk-scanner');
+      expect(evidenceIdx).toBeGreaterThan(riskScannerIdx);
+    });
+
+    it('handles AI Usage Guidance output with context-sensitive recommendations and outputGuidance notes', () => {
+      // Assessment context
+      const assessRec = recommendPathway('assessment', 'developing', ['ai-usage-guidance']);
+      expect(assessRec.outputGuidance).toBeDefined();
+      expect(assessRec.outputGuidance.length).toBeGreaterThan(0);
+      expect(assessRec.outputGuidance.some(g => g.includes('student AI usage boundaries'))).toBe(true);
+      expect(assessRec.recommendedTools.some(t => t.tool.id === 'ai-integrity')).toBe(true);
+
+      // Curriculum context
+      const currRec = recommendPathway('curriculum', 'exploring', ['ai-usage-guidance']);
+      expect(currRec.outputGuidance.some(g => g.includes('pedagogical usage boundaries'))).toBe(true);
+      expect(currRec.recommendedTools.some(t => t.tool.id === 'curr-alignment')).toBe(true);
+
+      // Research context
+      const researchRec = recommendPathway('research', 'preparing', ['ai-usage-guidance']);
+      expect(researchRec.outputGuidance.some(g => g.includes('research ethics review'))).toBe(true);
+      expect(researchRec.recommendedTools.some(t => t.tool.id === 'ai-ethics-review')).toBe(true);
+
+      // Workflow governance context
+      const govRec = recommendPathway('workflow-gov', 'governance', ['ai-usage-guidance']);
+      expect(govRec.outputGuidance.some(g => g.includes('operational usage rules'))).toBe(true);
     });
 
     it('produces deterministic results on repeated invocations', () => {

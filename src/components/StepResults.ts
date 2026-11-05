@@ -2,6 +2,15 @@ import type { Tool } from '../data/tools';
 import type { Pathway, PathwayRecommendation, TailoredTool } from '../data/pathways';
 import { recommendPathway } from '../data/pathways';
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function renderStepResults(
   container: HTMLElement, 
   recommendationOrPathway: PathwayRecommendation | Pathway, 
@@ -49,6 +58,15 @@ export function renderStepResults(
       <div class="stage-guidance-title">Stage-Aware Guidance (${recommendation.stage})</div>
       <p class="stage-guidance-text">${recommendation.stageGuidance}</p>
     </div>
+
+    ${recommendation.outputGuidance && recommendation.outputGuidance.length > 0 ? `
+      <div class="output-guidance-card">
+        <div class="output-guidance-title">Deliverable Guidance & Tailoring Notes</div>
+        <ul class="output-guidance-list">
+          ${recommendation.outputGuidance.map(g => `<li class="output-guidance-item">${escapeHtml(g)}</li>`).join('')}
+        </ul>
+      </div>
+    ` : ''}
 
     <div class="section-title">
       <h3>Recommended Activities & Tools</h3>

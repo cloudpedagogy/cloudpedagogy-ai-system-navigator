@@ -63,7 +63,7 @@ ${pathwayArg.finalOutcome}
     ? recommendationOrState
     : recommendPathway(recommendationOrState.context, recommendationOrState.stage, recommendationOrState.outputs);
 
-  const { pathway, context, stage, outputs, recommendedTools, optionalTools, stageGuidance, disclaimer } = recommendation;
+  const { pathway, context, stage, outputs, recommendedTools, optionalTools, stageGuidance, outputGuidance, disclaimer } = recommendation;
 
   return `# CloudPedagogy AI System Navigator - Export
 
@@ -78,6 +78,10 @@ ${pathway.explanation}
 
 ### Stage Guidance
 ${stageGuidance}
+${outputGuidance && outputGuidance.length > 0 ? `
+### Deliverable Guidance
+${outputGuidance.map((g: string) => `- ${g}`).join('\n')}
+` : ''}
 
 ---
 

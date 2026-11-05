@@ -198,7 +198,7 @@ export function recommendPathway(
 ): PathwayRecommendation {
   const pathway = findPathway(context, stage, selectedOutputs);
 
-  // Stage Guidance
+  // 1. Stage Guidance
   const stageGuidanceMap: Record<string, string> = {
     exploring: 'At the exploration stage, priority is placed on establishing core system definitions, baseline capability, and preliminary concepts before investing in operational workflows or change rollout.',
     developing: 'During the development stage, focus centers on active workflow and component design with embedded governance touchpoints and integrity controls.',
@@ -208,16 +208,16 @@ export function recommendPathway(
   };
   const stageGuidance = stageGuidanceMap[stage] || 'Follow these stages to progress your AI-supported system responsibly.';
 
-  // Identify Mandatory Foundation
+  // 2. Mandatory Foundation
   const isCapabilityPath = pathway.id === 'capability-development-path';
   const foundationToolId = isCapabilityPath ? 'cap-self-assessment' : 'gov-passport';
   const foundationTool = tools.find(t => t.id === foundationToolId);
 
-  const recommendedMap = new Map<string, TailoredTool>();
-  const optionalMap = new Map<string, TailoredTool>();
+  const recommendedSequence: TailoredTool[] = [];
+  const optionalList: TailoredTool[] = [];
 
   if (foundationTool) {
-    recommendedMap.set(foundationToolId, {
+    recommendedSequence.push({
       tool: foundationTool,
       role: 'mandatory-foundation',
       rationale: isCapabilityPath
@@ -226,12 +226,11 @@ export function recommendPathway(
     });
   }
 
-  // Determine stage-tailored inclusion from core pathway
   const isEarlyStage = stage === 'exploring';
   const isReviewStage = stage === 'reviewing';
   const isGovStage = stage === 'governance' || stage === 'preparing';
 
-  // Process core steps from pathway definition
+  // 3. Process core steps from pathway definition preserving relative domain order
   for (const stepId of pathway.steps) {
     if (stepId === foundationToolId) continue;
     const tool = tools.find(t => t.id === stepId);
@@ -239,7 +238,7 @@ export function recommendPathway(
 
     // In early exploration, defer post-deployment monitoring and rollout change management
     if (isEarlyStage && (stepId === 'curr-change-mgr' || stepId === 'ai-incident-register' || stepId === 'gov-maturity')) {
-      optionalMap.set(stepId, {
+      optionalList.push({
         tool,
         role: 'supporting-step',
         rationale: `Deferred for early-stage exploration: ${tool.rationale.toLowerCase()} (relevant once active rollout or review begins).`,
@@ -249,7 +248,7 @@ export function recommendPathway(
 
     // In early exploration, pre-deployment ethics and sustainability reviews are secondary unless risk profile output is requested
     if (isEarlyStage && (stepId === 'ai-ethics-review' || stepId === 'ai-sustainability-impact-review') && !selectedOutputs.includes('risk-profile')) {
-      optionalMap.set(stepId, {
+      optionalList.push({
         tool,
         role: 'supporting-step',
         rationale: `Pre-deployment review step: conduct formal ${tool.name} prior to institutional approval or rollout.`,
@@ -264,95 +263,187 @@ export function recommendPathway(
       rationale = `Prioritised for governance approval: ${tool.rationale}`;
     }
 
-    recommendedMap.set(stepId, {
+    recommendedSequence.push({
       tool,
       role: 'core-step',
       rationale,
     });
   }
 
-  // Output-driven tailoring: inject or elevate tools matching selected deliverables
+  // 4. Output-Driven Tailoring: position injected tools deterministically
   const outputGuidance: string[] = [];
+
+  const injectOrElevate = (
+    toolId: string,
+    role: TailoredTool['role'],
+    rationale: string,
+    placement: 'after-foundation' | 'mid-design' | 'pre-evidence' | 'at-end'
+  ) => {
+    const existingIdx = recommendedSequence.findIndex(item => item.tool.id === toolId);
+    if (existingIdx !== -1) {
+      recommendedSequence[existingIdx].role = role;
+      recommendedSequence[existingIdx].rationale = rationale;
+      return;
+    }
+
+    const tool = tools.find(t => t.id === toolId);
+    if (!tool) return;
+
+    const newItem: TailoredTool = { tool, role, rationale };
+
+    if (placement === 'after-foundation') {
+      recommendedSequence.splice(1, 0, newItem);
+    } else if (placement === 'at-end') {
+      const changeMgrIdx = recommendedSequence.findIndex(item => item.tool.id === 'curr-change-mgr');
+      if (changeMgrIdx !== -1) {
+        recommendedSequence.splice(changeMgrIdx, 0, newItem);
+      } else {
+        recommendedSequence.push(newItem);
+      }
+    } else if (placement === 'mid-design') {
+      const lateIdx = recommendedSequence.findIndex(item => 
+        item.tool.id === 'curr-change-mgr' || item.tool.id === 'evidence-gen' || item.tool.id === 'ai-incident-register'
+      );
+      if (lateIdx !== -1) {
+        recommendedSequence.splice(lateIdx, 0, newItem);
+      } else {
+        recommendedSequence.push(newItem);
+      }
+    } else if (placement === 'pre-evidence') {
+      const evidenceIdx = recommendedSequence.findIndex(item => item.tool.id === 'evidence-gen');
+      if (evidenceIdx !== -1) {
+        recommendedSequence.splice(evidenceIdx, 0, newItem);
+      } else {
+        const changeIdx = recommendedSequence.findIndex(item => item.tool.id === 'curr-change-mgr');
+        if (changeIdx !== -1) {
+          recommendedSequence.splice(changeIdx, 0, newItem);
+        } else {
+          recommendedSequence.push(newItem);
+        }
+      }
+    }
+  };
 
   for (const out of selectedOutputs) {
     switch (out) {
-      case 'risk-profile': {
-        const scannerTool = tools.find(t => t.id === 'gov-risk-scanner');
-        if (scannerTool) {
-          const isAlreadyInPathway = pathway.steps.includes('gov-risk-scanner');
-          recommendedMap.set('gov-risk-scanner', {
-            tool: scannerTool,
-            role: isAlreadyInPathway ? 'core-step' : 'tailored-step',
-            rationale: 'Tailored for Risk/Governance Profile: scans workflows to uncover governance gaps and operational risks.',
-          });
-        }
-        outputGuidance.push('Risk profile output selected: governance risk scanning included.');
+      case 'structured-workflow': {
+        const isAlreadyInPathway = pathway.steps.includes('wf-gov-designer');
+        injectOrElevate(
+          'wf-gov-designer',
+          isAlreadyInPathway ? 'core-step' : 'tailored-step',
+          'Tailored for Structured Workflow: maps out human-in-the-loop controls and process touchpoints.',
+          'mid-design'
+        );
+        outputGuidance.push('Structured workflow output selected: workflow governance designer included with embedded human-in-the-loop oversight.');
         break;
       }
-      case 'decision-record': {
-        const decisionTool = tools.find(t => t.id === 'human-ai-decision');
-        if (decisionTool) {
-          const isAlreadyInPathway = pathway.steps.includes('human-ai-decision');
-          recommendedMap.set('human-ai-decision', {
-            tool: decisionTool,
-            role: isAlreadyInPathway ? 'core-step' : 'tailored-step',
-            rationale: 'Tailored for Decision Record: provides traceable records of human interventions and accountability.',
-          });
-        }
-        outputGuidance.push('Decision record output selected: human–AI accountability logging included.');
+      case 'risk-profile': {
+        const isAlreadyInPathway = pathway.steps.includes('gov-risk-scanner');
+        injectOrElevate(
+          'gov-risk-scanner',
+          isAlreadyInPathway ? 'core-step' : 'tailored-step',
+          'Tailored for Risk/Governance Profile: scans workflows to uncover governance gaps and operational risks.',
+          'mid-design'
+        );
+        outputGuidance.push('Risk profile output selected: governance risk scanning included to evaluate operational vulnerabilities.');
         break;
       }
       case 'qa-evidence': {
-        const evidenceTool = tools.find(t => t.id === 'evidence-gen');
-        if (evidenceTool) {
-          const isAlreadyInPathway = pathway.steps.includes('evidence-gen');
-          recommendedMap.set('evidence-gen', {
-            tool: evidenceTool,
-            role: isAlreadyInPathway ? 'core-step' : 'tailored-step',
-            rationale: 'Tailored for QA Evidence Pack: automates compilation of auditable governance evidence and compliance records.',
-          });
-        }
-        outputGuidance.push('QA evidence pack output selected: automated evidence compilation included.');
+        const isAlreadyInPathway = pathway.steps.includes('evidence-gen');
+        injectOrElevate(
+          'evidence-gen',
+          isAlreadyInPathway ? 'core-step' : 'tailored-step',
+          'Tailored for QA Evidence Pack: automates compilation of auditable governance evidence and compliance records.',
+          'at-end'
+        );
+        outputGuidance.push('QA evidence pack output selected: automated evidence pack generator positioned to compile audit documentation.');
         break;
       }
-      case 'structured-workflow': {
-        const wfTool = tools.find(t => t.id === 'wf-gov-designer');
-        if (wfTool) {
-          const isAlreadyInPathway = pathway.steps.includes('wf-gov-designer');
-          recommendedMap.set('wf-gov-designer', {
-            tool: wfTool,
-            role: isAlreadyInPathway ? 'core-step' : 'tailored-step',
-            rationale: 'Tailored for Structured Workflow: maps out human-in-the-loop controls and process touchpoints.',
-          });
-        }
-        outputGuidance.push('Structured workflow output selected: workflow governance designer included.');
+      case 'decision-record': {
+        const isAlreadyInPathway = pathway.steps.includes('human-ai-decision');
+        injectOrElevate(
+          'human-ai-decision',
+          isAlreadyInPathway ? 'core-step' : 'tailored-step',
+          'Tailored for Decision Record: provides traceable records of human interventions and accountability.',
+          'pre-evidence'
+        );
+        outputGuidance.push('Decision record output selected: human–AI decision logging tool included for accountability tracking.');
         break;
       }
       case 'capability-insight': {
-        const capTool = tools.find(t => t.id === 'cap-self-assessment');
-        if (capTool && !recommendedMap.has('cap-self-assessment')) {
-          recommendedMap.set('cap-self-assessment', {
-            tool: capTool,
-            role: 'tailored-step',
-            rationale: 'Tailored for Capability Insight: baselines team skills and identifies literacy gaps.',
-          });
-        }
-        outputGuidance.push('Capability insight output selected: capability assessment included.');
+        const isAlreadyInPathway = pathway.steps.includes('cap-self-assessment');
+        injectOrElevate(
+          'cap-self-assessment',
+          isAlreadyInPathway ? 'core-step' : 'tailored-step',
+          'Tailored for Capability Insight: baselines team skills and identifies literacy gaps.',
+          'after-foundation'
+        );
+        outputGuidance.push('Capability insight output selected: capability assessment included to baseline team AI readiness.');
         break;
       }
       case 'ai-usage-guidance': {
-        outputGuidance.push('AI usage guidance output selected: policies embedded in workflow and integrity steps.');
+        if (context === 'assessment') {
+          injectOrElevate(
+            'ai-integrity',
+            'tailored-step',
+            'Tailored for AI Usage Guidance: establishes institutional assessment integrity baselines, student AI use boundaries, and mitigation strategies.',
+            'mid-design'
+          );
+          outputGuidance.push('AI usage guidance selected: prioritised assessment integrity design to define student AI usage boundaries and verification rules.');
+        } else if (context === 'curriculum') {
+          const isProgMappingInSeq = recommendedSequence.some(item => item.tool.id === 'cap-prog-mapping');
+          if (isProgMappingInSeq) {
+            injectOrElevate(
+              'cap-prog-mapping',
+              'tailored-step',
+              'Tailored for AI Usage Guidance: maps responsible AI capability standards and learning boundaries across academic modules.',
+              'mid-design'
+            );
+          } else {
+            injectOrElevate(
+              'wf-gov-designer',
+              'tailored-step',
+              'Tailored for AI Usage Guidance: defines curriculum governance controls and pedagogical AI usage boundaries.',
+              'mid-design'
+            );
+          }
+          outputGuidance.push('AI usage guidance selected: aligned programme modules with responsible AI literacy and pedagogical usage boundaries (note: institutional policy drafting is handled at the institutional level).');
+        } else if (context === 'research') {
+          injectOrElevate(
+            'ai-ethics-review',
+            'tailored-step',
+            'Tailored for AI Usage Guidance: establishes research protocol boundaries, ethical AI disclosures, and researcher accountability standards.',
+            'mid-design'
+          );
+          outputGuidance.push('AI usage guidance selected: embedded research ethics review and protocol guidelines for responsible AI utilization in academic investigation.');
+        } else if (context === 'capability') {
+          injectOrElevate(
+            'cap-self-assessment',
+            'tailored-step',
+            'Tailored for AI Usage Guidance: benchmarks team understanding of institutional AI usage policies and responsible conduct.',
+            'after-foundation'
+          );
+          outputGuidance.push('AI usage guidance selected: baselines staff governance literacy and awareness of safe AI usage guidelines.');
+        } else {
+          injectOrElevate(
+            'wf-gov-designer',
+            'tailored-step',
+            'Tailored for AI Usage Guidance: defines initial human oversight rules and operational boundaries for AI use.',
+            'mid-design'
+          );
+          outputGuidance.push('AI usage guidance selected: embedded core human oversight controls and operational usage rules.');
+        }
         break;
       }
     }
   }
 
-  // Populate optional supporting tools with remaining pathway steps or complementary tools
+  // 5. Populate optional supporting tools with complementary tools and remaining pathway steps
   for (const stepId of pathway.steps) {
-    if (!recommendedMap.has(stepId) && !optionalMap.has(stepId)) {
+    if (!recommendedSequence.some(item => item.tool.id === stepId) && !optionalList.some(item => item.tool.id === stepId)) {
       const tool = tools.find(t => t.id === stepId);
       if (tool) {
-        optionalMap.set(stepId, {
+        optionalList.push({
           tool,
           role: 'supporting-step',
           rationale: tool.rationale,
@@ -364,10 +455,10 @@ export function recommendPathway(
   // Add complementary high-value governance tools to optional if not already recommended
   const complementaryIds = ['wf-gov-designer', 'gov-risk-scanner', 'human-ai-decision', 'evidence-gen'];
   for (const compId of complementaryIds) {
-    if (!recommendedMap.has(compId) && !optionalMap.has(compId)) {
+    if (!recommendedSequence.some(item => item.tool.id === compId) && !optionalList.some(item => item.tool.id === compId)) {
       const compTool = tools.find(t => t.id === compId);
       if (compTool) {
-        optionalMap.set(compId, {
+        optionalList.push({
           tool: compTool,
           role: 'supporting-step',
           rationale: compTool.rationale,
@@ -376,31 +467,9 @@ export function recommendPathway(
     }
   }
 
-  // Ensure no overlap: remove any recommended tool from optional
-  for (const id of recommendedMap.keys()) {
-    optionalMap.delete(id);
-  }
-
-  // Dependency-aware ordering by Layer (Layer 0 -> Layer 1A/B -> Layer 2 -> Layer 3 -> Layer 4 -> Layer 5)
-  const sortTools = (a: TailoredTool, b: TailoredTool): number => {
-    const layerA = Number(a.tool.layer);
-    const layerB = Number(b.tool.layer);
-    if (layerA !== layerB) return layerA - layerB;
-
-    const layer1Order = [
-      'cap-self-assessment', 'cap-dashboard', 'cap-gaps-risk', 'cap-stress-test', 'cap-prog-mapping',
-      'wf-gov-designer', 'gov-risk-scanner', 'ai-ethics-review', 'ai-sustainability-impact-review',
-      'human-ai-decision', 'ai-incident-register', 'gov-maturity'
-    ];
-    const idxA = layer1Order.indexOf(a.tool.id);
-    const idxB = layer1Order.indexOf(b.tool.id);
-    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-
-    return a.tool.name.localeCompare(b.tool.name);
-  };
-
-  const recommendedTools = Array.from(recommendedMap.values()).sort(sortTools);
-  const optionalTools = Array.from(optionalMap.values()).sort(sortTools);
+  // Remove any tool from optional that ended up in recommended
+  const recommendedIds = new Set(recommendedSequence.map(item => item.tool.id));
+  const optionalTools = optionalList.filter(item => !recommendedIds.has(item.tool.id));
 
   const disclaimer = 'Advisory Note: Recommendations provide structured guidance for educational and institutional governance. They do not constitute formal legal advice, regulatory compliance certification, or binding approval under statutory frameworks.';
 
@@ -409,7 +478,7 @@ export function recommendPathway(
     context,
     stage,
     outputs: selectedOutputs,
-    recommendedTools,
+    recommendedTools: recommendedSequence,
     optionalTools,
     stageGuidance,
     outputGuidance,

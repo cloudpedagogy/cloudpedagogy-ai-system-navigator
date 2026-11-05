@@ -88,4 +88,12 @@ describe('Markdown export regression tests', () => {
     expect(md).toContain('### Advisory Notice');
     expect(md).toContain(rec.disclaimer);
   });
+
+  it('includes Deliverable Guidance section in markdown export when outputGuidance is present', () => {
+    const rec = recommendPathway('curriculum', 'exploring', ['ai-usage-guidance']);
+    const md = generateMarkdown(rec);
+
+    expect(md).toContain('### Deliverable Guidance');
+    expect(md).toContain('pedagogical usage boundaries');
+  });
 });
