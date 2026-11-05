@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateMarkdown } from '../src/app';
-import { pathways } from '../src/data/pathways';
+import { pathways, recommendPathway } from '../src/data/pathways';
 import { tools } from '../src/data/tools';
 
 describe('Markdown export regression tests', () => {
@@ -66,5 +66,26 @@ describe('Markdown export regression tests', () => {
     const md = generateMarkdown(state, pathway, [dummyTool]);
     expect(md).toContain('### 1. Dummy Tool (Layer 5)');
     expect(md).not.toContain('[Open Tool]');
+  });
+
+  it('generates consistent markdown report directly from PathwayRecommendation', () => {
+    const rec = recommendPathway('curriculum', 'governance', ['qa-evidence', 'risk-profile']);
+
+    const md = generateMarkdown(rec);
+
+    expect(md).toContain('# CloudPedagogy AI System Navigator - Export');
+    expect(md).toContain(`## Pathway: ${rec.pathway.name}`);
+    expect(md).toContain('- **Context:** curriculum');
+    expect(md).toContain('- **Stage:** governance');
+    expect(md).toContain('- **Desired Outputs:** qa-evidence, risk-profile');
+    expect(md).toContain('### Stage Guidance');
+    expect(md).toContain(rec.stageGuidance);
+    expect(md).toContain('## Recommended Steps');
+    expect(md).toContain('AI System Governance Passport (Layer 0)');
+    expect(md).toContain('- **Role:** mandatory foundation');
+    expect(md).toContain('AI Governance Risk Scanner (Layer 1)');
+    expect(md).toContain('Evidence Pack Generator (Layer 4)');
+    expect(md).toContain('### Advisory Notice');
+    expect(md).toContain(rec.disclaimer);
   });
 });

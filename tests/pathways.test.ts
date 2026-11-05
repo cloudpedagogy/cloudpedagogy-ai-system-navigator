@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pathways, findPathway } from '../src/data/pathways';
+import { pathways, findPathway, recommendPathway } from '../src/data/pathways';
 import { tools } from '../src/data/tools';
 
 describe('Pathways regression tests', () => {
@@ -92,6 +92,158 @@ describe('Pathways regression tests', () => {
     it('falls back to general pathway for unknown contexts', () => {
       const result = findPathway('unknown-context', 'exploring', []);
       expect(result.id).toBe('general-exploration-path');
+    });
+  });
+
+  describe('Context-Aware Governance Pathway Refinement (Batch 2)', () => {
+    it('selects the primary pathway based on context across all 7 contexts', () => {
+      const contexts = ['curriculum', 'assessment', 'workflow-gov', 'capability', 'research', 'qa', 'general'];
+      for (const ctx of contexts) {
+        const rec = recommendPathway(ctx, 'exploring', []);
+        expect(rec.context).toBe(ctx);
+        expect(rec.pathway).toBeDefined();
+        expect(rec.recommendedTools.length).toBeGreaterThan(0);
+      }
+    });
+
+    it('anchors Layer 0 Governance Passport as mandatory foundation for governance pathways', () => {
+      const govContexts = ['curriculum', 'assessment', 'workflow-gov', 'research', 'qa', 'general'];
+      for (const ctx of govContexts) {
+        const rec = recommendPathway(ctx, 'exploring', []);
+        const firstTool = rec.recommendedTools[0];
+        expect(firstTool.tool.id).toBe('gov-passport');
+        expect(firstTool.role).toBe('mandatory-foundation');
+        expect(firstTool.tool.layer).toBe('0');
+        expect(firstTool.rationale).toContain('Mandatory system definition prerequisite');
+      }
+    });
+
+    it('anchors Layer 1A Capability Assessment as mandatory foundation for capability pathway', () => {
+      const rec = recommendPathway('capability', 'exploring', []);
+      const firstTool = rec.recommendedTools[0];
+      expect(firstTool.tool.id).toBe('cap-self-assessment');
+      expect(firstTool.role).toBe('mandatory-foundation');
+      expect(firstTool.tool.layer).toBe('1');
+      expect(firstTool.rationale).toContain('Foundational capability baseline');
+    });
+
+    it('demonstrates stage-dependent tailoring in curriculum context', () => {
+      // Exploring stage defers change management and focuses on alignment/readiness
+      const exploringRec = recommendPathway('curriculum', 'exploring', ['structured-workflow']);
+      const exploringToolIds = exploringRec.recommendedTools.map(t => t.tool.id);
+      expect(exploringToolIds).not.toContain('curr-change-mgr');
+      const deferredInOptional = exploringRec.optionalTools.some(t => t.tool.id === 'curr-change-mgr');
+      expect(deferredInOptional).toBe(true);
+
+      // Governance stage includes change management in recommended sequence
+      const govRec = recommendPathway('curriculum', 'governance', ['structured-workflow']);
+      const govToolIds = govRec.recommendedTools.map(t => t.tool.id);
+      expect(govToolIds).toContain('curr-change-mgr');
+    });
+
+    it('demonstrates stage-dependent tailoring in strategic governance pathway', () => {
+      // Exploring stage defers post-deployment incident monitoring
+      const exploringRec = recommendPathway('workflow-gov', 'exploring', ['risk-profile']);
+      const exploringIds = exploringRec.recommendedTools.map(t => t.tool.id);
+      expect(exploringIds).not.toContain('ai-incident-register');
+
+      // Reviewing stage prioritizes active incident monitoring and maturity benchmarking
+      const reviewingRec = recommendPathway('workflow-gov', 'reviewing', ['decision-record']);
+      const reviewingIds = reviewingRec.recommendedTools.map(t => t.tool.id);
+      expect(reviewingIds).toContain('ai-incident-register');
+      expect(reviewingIds).toContain('gov-maturity');
+    });
+
+    it('demonstrates output-dependent tailoring', () => {
+      // Selecting qa-evidence injects evidence-gen
+      const recWithQA = recommendPathway('curriculum', 'developing', ['qa-evidence']);
+      const qaItem = recWithQA.recommendedTools.find(t => t.tool.id === 'evidence-gen');
+      expect(qaItem).toBeDefined();
+      expect(qaItem?.role).toBe('tailored-step');
+      expect(qaItem?.rationale).toContain('Tailored for QA Evidence Pack');
+
+      // Selecting decision-record injects human-ai-decision
+      const recWithDecision = recommendPathway('curriculum', 'developing', ['decision-record']);
+      const decisionItem = recWithDecision.recommendedTools.find(t => t.tool.id === 'human-ai-decision');
+      expect(decisionItem).toBeDefined();
+      expect(decisionItem?.role).toBe('tailored-step');
+      expect(decisionItem?.rationale).toContain('Tailored for Decision Record');
+
+      // Selecting risk-profile injects gov-risk-scanner
+      const recWithRisk = recommendPathway('curriculum', 'developing', ['risk-profile']);
+      const riskItem = recWithRisk.recommendedTools.find(t => t.tool.id === 'gov-risk-scanner');
+      expect(riskItem).toBeDefined();
+      expect(riskItem?.role).toBe('tailored-step');
+      expect(riskItem?.rationale).toContain('Tailored for Risk/Governance Profile');
+    });
+
+    it('produces distinct, meaningful recommendations for different combinations (Scenarios A, B, C)', () => {
+      // Scenario A: Curriculum exploring with workflow
+      const scenarioA = recommendPathway('curriculum', 'exploring', ['structured-workflow']);
+      const idsA = scenarioA.recommendedTools.map(t => t.tool.id);
+
+      // Scenario B: Curriculum governance with QA evidence and risk profile
+      const scenarioB = recommendPathway('curriculum', 'governance', ['qa-evidence', 'risk-profile']);
+      const idsB = scenarioB.recommendedTools.map(t => t.tool.id);
+
+      // Scenario C: Governance workflow reviewing with decision record
+      const scenarioC = recommendPathway('workflow-gov', 'reviewing', ['decision-record']);
+      const idsC = scenarioC.recommendedTools.map(t => t.tool.id);
+
+      // Verify Scenario A and B differ substantially despite sharing the same curriculum context
+      expect(idsA).not.toEqual(idsB);
+      expect(idsB).toContain('gov-risk-scanner');
+      expect(idsB).toContain('evidence-gen');
+      expect(idsB).toContain('curr-change-mgr');
+      expect(idsA).not.toContain('curr-change-mgr');
+
+      // Verify Scenario C prioritizes operational review tools
+      expect(idsC).toContain('ai-incident-register');
+      expect(idsC).toContain('gov-maturity');
+      expect(idsC).toContain('human-ai-decision');
+    });
+
+    it('enforces dependency-aware tool ordering by layer', () => {
+      const rec = recommendPathway('workflow-gov', 'governance', ['qa-evidence', 'decision-record']);
+      const layers = rec.recommendedTools.map(t => Number(t.tool.layer));
+      for (let i = 0; i < layers.length - 1; i++) {
+        expect(layers[i]).toBeLessThanOrEqual(layers[i + 1]);
+      }
+    });
+
+    it('produces deterministic results on repeated invocations', () => {
+      const run1 = recommendPathway('research', 'developing', ['decision-record', 'risk-profile']);
+      const run2 = recommendPathway('research', 'developing', ['decision-record', 'risk-profile']);
+      expect(run1).toEqual(run2);
+    });
+
+    it('includes AI Sustainability Impact Review and prioritizes it appropriately', () => {
+      const recGov = recommendPathway('workflow-gov', 'governance', ['risk-profile']);
+      const sustItem = recGov.recommendedTools.find(t => t.tool.id === 'ai-sustainability-impact-review');
+      expect(sustItem).toBeDefined();
+      expect(sustItem?.rationale).toContain('Prioritised for governance approval');
+
+      // Check research pathway inclusion
+      const recResearch = recommendPathway('research', 'preparing', ['decision-record']);
+      const sustResearch = recResearch.recommendedTools.find(t => t.tool.id === 'ai-sustainability-impact-review');
+      expect(sustResearch).toBeDefined();
+    });
+
+    it('handles unreachable trigger values as valid programmatic matching aliases', () => {
+      // 12 extra triggers exist on governance-workflow-path
+      const aliases = ['sustainability', 'maintainability', 'resilience', 'long-term viability'];
+      for (const alias of aliases) {
+        const rec = recommendPathway(alias, 'governance', ['risk-profile']);
+        expect(rec.pathway.id).toBe('governance-workflow-path');
+        expect(rec.recommendedTools.some(t => t.tool.id === 'ai-sustainability-impact-review')).toBe(true);
+      }
+    });
+
+    it('includes appropriate stage guidance and non-regulatory advisory disclaimer', () => {
+      const rec = recommendPathway('assessment', 'developing', ['qa-evidence']);
+      expect(rec.stageGuidance).toContain('active workflow and component design');
+      expect(rec.disclaimer).toContain('Advisory Note');
+      expect(rec.disclaimer).toContain('do not constitute formal legal advice, regulatory compliance certification');
     });
   });
 });

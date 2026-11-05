@@ -196,4 +196,80 @@ describe('Wizard navigation, selection state, and accessibility', () => {
     expect(app.getState().stage).toBe('');
     expect(app.getState().outputs).toEqual([]);
   });
+
+  it('renders tailored recommendations on Step 5 and dynamically recalculates on answer revision', () => {
+    const app = new App('app');
+    app.init();
+    // Step 1 -> 2
+    container.querySelector<HTMLButtonElement>('#start-btn')?.click();
+    // Step 2: Curriculum
+    const contextRadio = container.querySelector<HTMLInputElement>('#context-curriculum');
+    contextRadio!.checked = true;
+    contextRadio!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+    // Step 3: Exploring
+    const stageRadio = container.querySelector<HTMLInputElement>('#stage-exploring');
+    stageRadio!.checked = true;
+    stageRadio!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+    // Step 4: Structured workflow
+    const outputCb = container.querySelector<HTMLInputElement>('#output-structured-workflow');
+    outputCb!.checked = true;
+    outputCb!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    // Verify initial Step 5 rendering
+    expect(app.getState().step).toBe(5);
+    const guidance = container.querySelector('.stage-guidance-card');
+    expect(guidance?.textContent).toContain('exploration stage');
+    const advisory = container.querySelector('.advisory-notice');
+    expect(advisory?.textContent).toContain('Advisory Note');
+
+    // Initially in exploring, curr-change-mgr is deferred to optional
+    const primaryToolTitles = Array.from(
+      container.querySelectorAll('.tool-list:not(.optional-pathway .tool-list) .tool-title')
+    ).map(el => el.textContent);
+    expect(primaryToolTitles).toContain('AI System Governance Passport');
+    expect(primaryToolTitles).not.toContain('Curriculum Change Manager');
+
+    const optionalToolTitles = Array.from(
+      container.querySelectorAll('.optional-pathway .tool-title')
+    ).map(el => el.textContent);
+    expect(optionalToolTitles).toContain('Curriculum Change Manager');
+
+    // Revise answer: restart and go through with governance stage and QA output
+    const resetBtn = container.querySelector<HTMLButtonElement>('#reset-btn');
+    resetBtn?.click();
+    container.querySelector<HTMLButtonElement>('#start-btn')?.click();
+
+    // Context: Curriculum
+    const ctx2 = container.querySelector<HTMLInputElement>('#context-curriculum');
+    ctx2!.checked = true;
+    ctx2!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    // Stage: Governance
+    const stage2 = container.querySelector<HTMLInputElement>('#stage-governance');
+    stage2!.checked = true;
+    stage2!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    // Output: QA Evidence
+    const out2 = container.querySelector<HTMLInputElement>('#output-qa-evidence');
+    out2!.checked = true;
+    out2!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    // Verify Step 5 recalculated dynamically
+    expect(app.getState().step).toBe(5);
+    const updatedGuidance = container.querySelector('.stage-guidance-card');
+    expect(updatedGuidance?.textContent).toContain('formal governance stage');
+
+    const updatedPrimaryTitles = Array.from(
+      container.querySelectorAll('.tool-list:not(.optional-pathway .tool-list) .tool-title')
+    ).map(el => el.textContent);
+    // In governance stage with QA evidence, both Curriculum Change Manager and Evidence Pack Generator are recommended!
+    expect(updatedPrimaryTitles).toContain('Curriculum Change Manager');
+    expect(updatedPrimaryTitles).toContain('Evidence Pack Generator');
+  });
 });

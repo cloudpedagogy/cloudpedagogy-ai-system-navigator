@@ -1,40 +1,86 @@
 import type { Tool } from '../data/tools';
-import { tools } from '../data/tools';
-import type { Pathway } from '../data/pathways';
+import type { Pathway, PathwayRecommendation, TailoredTool } from '../data/pathways';
+import { recommendPathway } from '../data/pathways';
 
 export function renderStepResults(
   container: HTMLElement, 
-  pathway: Pathway, 
-  pathwayTools: Tool[],
-  onReset: () => void,
-  onExport: () => void
+  recommendationOrPathway: PathwayRecommendation | Pathway, 
+  pathwayToolsOrReset?: Tool[] | (() => void),
+  onResetOrExport?: () => void,
+  onExportHandler?: () => void
 ) {
-  const optionalToolIds = ['wf-gov-designer', 'gov-risk-scanner', 'human-ai-decision', 'evidence-gen'];
-  const optionalTools = optionalToolIds.map(id => tools.find(t => t.id === id)).filter(Boolean) as Tool[];
+  let recommendation: PathwayRecommendation;
+  let onReset: () => void;
+  let onExport: () => void;
+
+  if ('recommendedTools' in recommendationOrPathway) {
+    recommendation = recommendationOrPathway;
+    onReset = pathwayToolsOrReset as () => void;
+    onExport = onResetOrExport as () => void;
+  } else {
+    // Legacy signature compatibility
+    const pathway = recommendationOrPathway;
+    onReset = onResetOrExport as () => void;
+    onExport = onExportHandler as () => void;
+    // Derive a recommendation
+    const context = pathway.triggers.context[0] || 'general';
+    const stage = pathway.triggers.stage[0] || 'exploring';
+    const outputs = pathway.triggers.output || [];
+    recommendation = recommendPathway(context, stage, outputs);
+  }
+
+  const { pathway, recommendedTools, optionalTools } = recommendation;
 
   container.innerHTML = `
     <div class="step-header">
       <h2 class="step-title" tabindex="-1">Recommended Pathway</h2>
       <div class="pathway-summary">
         <div class="pathway-name">${pathway.name}</div>
-        <p class="step-description">Follow these stages to move from defining your AI system through to implementation, governance, and evidence.</p>
+        <p class="step-description">${pathway.explanation}</p>
+        <div class="selection-tags">
+          <span class="selection-pill"><strong>Context:</strong> ${recommendation.context}</span>
+          <span class="selection-pill"><strong>Stage:</strong> ${recommendation.stage}</span>
+          <span class="selection-pill"><strong>Outputs:</strong> ${recommendation.outputs.join(', ') || 'None selected'}</span>
+        </div>
       </div>
+    </div>
+
+    <div class="stage-guidance-card">
+      <div class="stage-guidance-title">Stage-Aware Guidance (${recommendation.stage})</div>
+      <p class="stage-guidance-text">${recommendation.stageGuidance}</p>
+    </div>
+
+    <div class="section-title">
+      <h3>Recommended Activities & Tools</h3>
+      <p class="section-desc">Tailored to your context, current lifecycle stage, and desired outputs.</p>
     </div>
     
     <div class="tool-list">
-      ${pathwayTools.map((tool) => {
-        if (!tool) return '';
+      ${recommendedTools.map((item: TailoredTool) => {
+        const { tool, role, rationale } = item;
+        const roleLabel = role.replace('-step', '').replace('-', ' ');
+        const roleClass = role.includes('mandatory') 
+          ? 'role-mandatory' 
+          : role.includes('tailored') 
+            ? 'role-tailored' 
+            : 'role-core';
+
         return `
           <div class="tool-item">
             <div class="layer-badge layer-${tool.layer}-badge">Layer ${tool.layer}</div>
             <div class="tool-content">
               <div class="tool-header">
-                <div class="tool-title">${tool.name}</div>
+                <div class="tool-title-group">
+                  <div class="tool-title">${tool.name}</div>
+                  <span class="role-badge ${roleClass}">${roleLabel}</span>
+                </div>
                 ${tool.launchUrl !== '#' ? `
                   <a href="${tool.launchUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">Launch tool</a>
-                ` : ''}
+                ` : `
+                  <span class="tool-status-badge">Specification / In Development</span>
+                `}
               </div>
-              <div class="tool-rationale">${tool.rationale}</div>
+              <div class="tool-rationale">${rationale}</div>
               <div class="tool-outputs">
                 <div class="output-label">Expected Outputs</div>
                 <div class="output-tags">
@@ -83,32 +129,49 @@ export function renderStepResults(
       </div>
     </div>
 
-    <div class="optional-pathway-section">
-      <h3 class="optional-pathway-title">Optional: Deepen governance and evidence</h3>
-      <p class="optional-pathway-desc">If you need more detailed governance, risk analysis, or institutional evidence, continue with these steps.</p>
-      
-      <div class="optional-pathway">
-        <div class="tool-list">
-          ${optionalTools.map((tool) => `
-            <div class="tool-item">
-              <div class="layer-badge layer-${tool.layer}-badge">Layer ${tool.layer}</div>
-              <div class="tool-content">
-                <div class="tool-header">
-                  <div class="tool-title">${tool.name}</div>
-                  <a href="${tool.launchUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">Launch tool</a>
-                </div>
-                <div class="tool-rationale">${tool.rationale}</div>
-                <div class="tool-outputs">
-                  <div class="output-label">Expected Outputs</div>
-                  <div class="output-tags">
-                    ${tool.outputs.map(o => `<span class="output-tag">${o}</span>`).join('')}
+    ${optionalTools.length > 0 ? `
+      <div class="optional-pathway-section">
+        <h3 class="optional-pathway-title">Optional: Supporting Governance & Evidence Activities</h3>
+        <p class="optional-pathway-desc">These complementary tools deepen governance oversight, institutional evidence, or post-deployment monitoring as your system matures.</p>
+        
+        <div class="optional-pathway">
+          <div class="tool-list">
+            ${optionalTools.map((item: TailoredTool) => {
+              const { tool, rationale } = item;
+              return `
+                <div class="tool-item">
+                  <div class="layer-badge layer-${tool.layer}-badge">Layer ${tool.layer}</div>
+                  <div class="tool-content">
+                    <div class="tool-header">
+                      <div class="tool-title-group">
+                        <div class="tool-title">${tool.name}</div>
+                        <span class="role-badge role-supporting">Supporting</span>
+                      </div>
+                      ${tool.launchUrl !== '#' ? `
+                        <a href="${tool.launchUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">Launch tool</a>
+                      ` : `
+                        <span class="tool-status-badge">Specification / In Development</span>
+                      `}
+                    </div>
+                    <div class="tool-rationale">${rationale}</div>
+                    <div class="tool-outputs">
+                      <div class="output-label">Expected Outputs</div>
+                      <div class="output-tags">
+                        ${tool.outputs.map(o => `<span class="output-tag">${o}</span>`).join('')}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-          `).join('')}
+              `;
+            }).join('')}
+          </div>
         </div>
       </div>
+    ` : ''}
+
+    <div class="advisory-notice">
+      <strong>Advisory Notice:</strong>
+      ${recommendation.disclaimer}
     </div>
 
     <div class="button-group" style="margin-top: 3rem;">
