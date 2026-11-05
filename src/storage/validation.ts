@@ -6,6 +6,7 @@ import type {
   SavedAssessment,
   ExportedAssessmentPayload,
   BackupPayload,
+  ImportedDocumentType,
 } from './types';
 
 export const MAX_IMPORT_SIZE_BYTES = 1024 * 1024; // 1MB
@@ -235,6 +236,23 @@ export function validateExportedAssessment(raw: unknown): ValidationResult<Expor
   };
 }
 
+export function detectDocumentType(raw: unknown): ImportedDocumentType {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return 'unknown';
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.app !== APP_IDENTIFIER) {
+    return 'unknown';
+  }
+  if (obj.type === 'navigator-backup' && Array.isArray(obj.assessments)) {
+    return 'backup-archive';
+  }
+  if (obj.selections && typeof obj.selections === 'object') {
+    return 'single-assessment';
+  }
+  return 'unknown';
+}
+
 export function validateBackup(raw: unknown): ValidationResult<BackupPayload> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { isValid: false, error: 'Backup payload is not a valid JSON object' };
@@ -266,23 +284,44 @@ export function validateBackup(raw: unknown): ValidationResult<BackupPayload> {
     return { isValid: false, error: 'Backup payload missing assessments array' };
   }
 
+  if (obj.assessments.length === 0) {
+    return { isValid: false, error: 'Backup archive contains zero assessment records' };
+  }
+
   const validAssessments: SavedAssessment[] = [];
-  for (const item of obj.assessments) {
+  const internalIds = new Set<string>();
+
+  for (let i = 0; i < obj.assessments.length; i++) {
+    const item = obj.assessments[i];
     const res = validateExportedAssessment(item);
-    if (res.isValid && res.data) {
-      validAssessments.push({
-        id: res.data.id,
-        schemaVersion: res.data.schemaVersion,
-        app: APP_IDENTIFIER,
-        title: res.data.profile.systemName || res.data.pathwayName || 'Saved Assessment',
-        createdAt: res.data.createdAt,
-        updatedAt: res.data.updatedAt,
-        profile: res.data.profile,
-        selections: res.data.selections,
-        pathwayId: res.data.pathwayId,
-        pathwayName: res.data.pathwayName,
-      });
+    if (!res.isValid || !res.data) {
+      const itemTitle = (item && typeof item === 'object' && 'profile' in item && typeof (item as Record<string, unknown>).profile === 'object' && ((item as Record<string, unknown>).profile as SystemProfile)?.systemName)
+        ? `"${((item as Record<string, unknown>).profile as SystemProfile).systemName}"`
+        : `#${i + 1}`;
+      return {
+        isValid: false,
+        error: `Assessment ${itemTitle} in backup failed validation: ${res.error || 'Invalid structure'}`,
+      };
     }
+
+    let uniqueId = res.data.id || `backup-rec-${i + 1}`;
+    if (internalIds.has(uniqueId)) {
+      uniqueId = `${uniqueId}-dup-${i + 1}`;
+    }
+    internalIds.add(uniqueId);
+
+    validAssessments.push({
+      id: uniqueId,
+      schemaVersion: res.data.schemaVersion,
+      app: APP_IDENTIFIER,
+      title: res.data.profile.systemName || res.data.pathwayName || 'Saved Assessment',
+      createdAt: res.data.createdAt,
+      updatedAt: res.data.updatedAt,
+      profile: res.data.profile,
+      selections: res.data.selections,
+      pathwayId: res.data.pathwayId,
+      pathwayName: res.data.pathwayName,
+    });
   }
 
   return {

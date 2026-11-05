@@ -62,3 +62,17 @@ export interface BackupPayload {
   type: 'navigator-backup';
   assessments: SavedAssessment[];
 }
+
+export type StorageMode = 'persistent' | 'volatile';
+
+export type ImportedDocumentType = 'single-assessment' | 'backup-archive' | 'unknown';
+
+export interface ImportResult {
+  success: boolean;
+  type: ImportedDocumentType;
+  importedCount: number;
+  assessment?: SavedAssessment;
+  isUnsupportedVersion?: boolean;
+  isVolatileStorage?: boolean;
+  error?: string;
+}

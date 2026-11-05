@@ -204,6 +204,13 @@ export class App {
   }
 
   private reset() {
+    if (this.state.step === 5) {
+      const confirmed = window.confirm('Start over? Any unsaved changes in this assessment will be discarded.');
+      if (!confirmed) {
+        return;
+      }
+    }
+
     this.state = {
       step: 1,
       context: '',
@@ -219,9 +226,15 @@ export class App {
     this.container.innerHTML = '';
     
     const savedCount = storageService.getSavedAssessments().length;
+    const isVolatile = storageService.isVolatile();
 
     const header = document.createElement('header');
     header.innerHTML = `
+      ${isVolatile ? `
+        <div class="volatile-storage-banner" role="alert">
+          <strong>Session Storage Warning:</strong> Browser storage is unavailable or quota is exceeded. The application is running in temporary session memory. Your draft and saved assessments will disappear when this window is closed. Export JSON to keep durable copies.
+        </div>
+      ` : ''}
       <div class="header-top">
         <div class="logo">CloudPedagogy</div>
         <button type="button" class="header-saved-btn" id="header-saved-btn">
@@ -291,6 +304,7 @@ export class App {
           recommendation,
           {
             profile: this.state.profile,
+            isVolatile: storageService.isVolatile(),
             onReset: () => this.reset(),
             onExportMarkdown: () => this.exportMarkdown(recommendation),
             onExportJson: () => this.exportJson(recommendation),

@@ -6,6 +6,7 @@ describe('Wizard navigation, selection state, and accessibility', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    window.confirm = () => true;
     document.body.innerHTML = '<div id="app"></div>';
     container = document.getElementById('app') as HTMLDivElement;
   });
@@ -474,5 +475,107 @@ describe('Wizard navigation, selection state, and accessibility', () => {
     } finally {
       window.confirm = originalConfirm;
     }
+  });
+
+  it('restores multi-record backup archive seamlessly through the UI import control', async () => {
+    const app = new App('app');
+    app.init();
+
+    // Open modal via header button
+    container.querySelector<HTMLButtonElement>('#header-saved-btn')?.click();
+    const modal = document.querySelector('#saved-assessments-modal');
+    expect(modal).toBeDefined();
+
+    const backupArchive = {
+      app: 'cloudpedagogy-ai-system-navigator',
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      type: 'navigator-backup',
+      assessments: [
+        {
+          app: 'cloudpedagogy-ai-system-navigator',
+          schemaVersion: 1,
+          id: 'ui-backup-1',
+          profile: { systemName: 'Restored System One', indicativeRisk: 'low' },
+          selections: { context: 'curriculum', stage: 'exploring', outputs: [] },
+          pathwayId: 'curriculum-path',
+          pathwayName: 'Curriculum Path',
+        },
+        {
+          app: 'cloudpedagogy-ai-system-navigator',
+          schemaVersion: 1,
+          id: 'ui-backup-2',
+          profile: { systemName: 'Restored System Two', indicativeRisk: 'high' },
+          selections: { context: 'research', stage: 'reviewing', outputs: [] },
+          pathwayId: 'research-path',
+          pathwayName: 'Research Path',
+        }
+      ]
+    };
+
+    const file = new File([JSON.stringify(backupArchive)], 'backup.json', { type: 'application/json' });
+    const fileInput = modal?.querySelector<HTMLInputElement>('#import-json-input');
+    expect(fileInput).toBeDefined();
+
+    // Simulate file selection
+    Object.defineProperty(fileInput, 'files', {
+      value: [file],
+      writable: true,
+    });
+
+    fileInput!.dispatchEvent(new Event('change'));
+
+    // Wait for async file reading and state update
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    const statusMsg = modal?.querySelector('#import-status-msg');
+    expect(statusMsg?.textContent).toContain('Successfully restored 2 assessments from backup archive');
+
+    // Verify modal list contains both restored systems
+    expect(modal?.textContent).toContain('Restored System One');
+    expect(modal?.textContent).toContain('Restored System Two');
+  });
+
+  it('protects unsaved assessments on Step 5 reset: cancels reset when confirmation rejected and resets when confirmed', () => {
+    const app = new App('app');
+    app.init();
+
+    // Navigate to Step 5
+    container.querySelector<HTMLButtonElement>('#start-btn')?.click();
+    const ctx = container.querySelector<HTMLInputElement>('#context-assessment');
+    ctx!.checked = true;
+    ctx!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    const stage = container.querySelector<HTMLInputElement>('#stage-developing');
+    stage!.checked = true;
+    stage!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    const out = container.querySelector<HTMLInputElement>('#output-structured-workflow');
+    out!.checked = true;
+    out!.dispatchEvent(new Event('change'));
+    container.querySelector<HTMLButtonElement>('#next-btn')?.click();
+
+    expect(app.getState().step).toBe(5);
+
+    // 1. User cancels reset confirmation
+    window.confirm = () => false;
+    const resetBtn = container.querySelector<HTMLButtonElement>('#reset-btn');
+    resetBtn?.click();
+
+    // Assert: state preserved at Step 5!
+    expect(app.getState().step).toBe(5);
+    expect(app.getState().context).toBe('assessment');
+    expect(document.querySelector('.pathway-name')).not.toBeNull();
+
+    // 2. User confirms reset
+    window.confirm = () => true;
+    resetBtn?.click();
+
+    // Assert: wizard successfully reset to Step 1
+    expect(app.getState().step).toBe(1);
+    expect(app.getState().context).toBe('');
+    expect(document.querySelector('.step-title')?.textContent).toBe('Design your AI-supported system');
   });
 });

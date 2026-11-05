@@ -6,12 +6,14 @@ import type {
   BackupPayload,
   SystemProfile,
   UserSelections,
+  ImportResult,
 } from './types';
 import {
   MAX_IMPORT_SIZE_BYTES,
   validateDraft,
   validateExportedAssessment,
   validateBackup,
+  detectDocumentType,
 } from './validation';
 
 export const DRAFT_STORAGE_KEY = 'cloudpedagogy_navigator_draft_v1';
@@ -33,6 +35,7 @@ export function generateId(): string {
 
 export class StorageService {
   private customStorage?: Storage;
+  private isOperatingVolatile = false;
 
   constructor(customStorage?: Storage) {
     this.customStorage = customStorage;
@@ -65,6 +68,15 @@ export class StorageService {
     }
   }
 
+  public isVolatile(): boolean {
+    if (this.isOperatingVolatile) return true;
+    return !this.isLocalStorageAvailable();
+  }
+
+  public resetVolatileStatus(): void {
+    this.isOperatingVolatile = false;
+  }
+
   private getItem(key: string): string | null {
     if (inMemoryFallback.has(key)) {
       return inMemoryFallback.get(key) || null;
@@ -90,10 +102,13 @@ export class StorageService {
         return true;
       } catch {
         // QuotaExceededError or security policy failure: fall back to memory
+        this.isOperatingVolatile = true;
       }
+    } else {
+      this.isOperatingVolatile = true;
     }
     inMemoryFallback.set(key, value);
-    return true;
+    return false;
   }
 
   private removeItem(key: string): boolean {
@@ -129,7 +144,8 @@ export class StorageService {
         profile: draft.profile,
         lastModified: new Date().toISOString(),
       };
-      return this.setItem(DRAFT_STORAGE_KEY, JSON.stringify(fullDraft));
+      this.setItem(DRAFT_STORAGE_KEY, JSON.stringify(fullDraft));
+      return true;
     } catch {
       return false;
     }
@@ -365,6 +381,7 @@ export class StorageService {
     success: boolean;
     importedCount: number;
     isUnsupportedVersion?: boolean;
+    isVolatileStorage?: boolean;
     error?: string;
   } {
     if (!jsonString || typeof jsonString !== 'string') {
@@ -394,6 +411,7 @@ export class StorageService {
 
     const currentList = this.getSavedAssessments();
     const existingIds = new Set(currentList.map(a => a.id));
+    const mergedList = [...currentList];
     let importedCount = 0;
 
     for (const item of res.data.assessments) {
@@ -402,15 +420,96 @@ export class StorageService {
         uniqueId = generateId();
       }
       existingIds.add(uniqueId);
-      currentList.unshift({
+      mergedList.unshift({
         ...item,
         id: uniqueId,
       });
       importedCount++;
     }
 
-    this.setItem(SAVED_STORAGE_KEY, JSON.stringify(currentList));
+    // Atomic write to persistent storage
+    const persisted = this.setItem(SAVED_STORAGE_KEY, JSON.stringify(mergedList));
+    if (!persisted) {
+      // Revert in-memory fallback state to currentList to prevent partial restore state
+      this.setItem(SAVED_STORAGE_KEY, JSON.stringify(currentList));
+      return {
+        success: false,
+        importedCount: 0,
+        isVolatileStorage: true,
+        error: 'Storage quota exceeded or persistent browser storage unavailable. Backup restoration aborted to protect data integrity.',
+      };
+    }
+
     return { success: true, importedCount };
+  }
+
+  public importDocument(jsonString: string): ImportResult {
+    if (!jsonString || typeof jsonString !== 'string') {
+      return { success: false, type: 'unknown', importedCount: 0, error: 'Empty or invalid import content' };
+    }
+
+    if (jsonString.length > MAX_IMPORT_SIZE_BYTES * 5) {
+      return { success: false, type: 'unknown', importedCount: 0, error: 'Import file exceeds maximum allowed size' };
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonString);
+    } catch {
+      return { success: false, type: 'unknown', importedCount: 0, error: 'Import file is not valid JSON' };
+    }
+
+    const docType = detectDocumentType(parsed);
+
+    if (docType === 'single-assessment') {
+      if (jsonString.length > MAX_IMPORT_SIZE_BYTES) {
+        return {
+          success: false,
+          type: docType,
+          importedCount: 0,
+          error: `Single assessment file exceeds maximum allowed size of ${MAX_IMPORT_SIZE_BYTES / 1024} KB`,
+        };
+      }
+      const res = this.importAssessmentFromJson(jsonString);
+      return {
+        success: res.success,
+        type: 'single-assessment',
+        importedCount: res.success ? 1 : 0,
+        assessment: res.assessment,
+        isUnsupportedVersion: res.isUnsupportedVersion,
+        isVolatileStorage: this.isVolatile(),
+        error: res.error,
+      };
+    }
+
+    if (docType === 'backup-archive') {
+      const res = this.importBackup(jsonString);
+      return {
+        success: res.success,
+        type: 'backup-archive',
+        importedCount: res.importedCount,
+        isUnsupportedVersion: res.isUnsupportedVersion,
+        isVolatileStorage: res.isVolatileStorage || this.isVolatile(),
+        error: res.error,
+      };
+    }
+
+    const obj = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    if (obj && obj.app && obj.app !== APP_IDENTIFIER) {
+      return {
+        success: false,
+        type: 'unknown',
+        importedCount: 0,
+        error: `Invalid application identifier "${String(obj.app)}". Expected "${APP_IDENTIFIER}".`,
+      };
+    }
+
+    return {
+      success: false,
+      type: 'unknown',
+      importedCount: 0,
+      error: 'Unrecognized document format: expected a Navigator assessment or backup archive',
+    };
   }
 }
 

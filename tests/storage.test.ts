@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { StorageService, DRAFT_STORAGE_KEY, clearInMemoryStorage } from '../src/storage/storage';
 import { APP_IDENTIFIER, SCHEMA_VERSION } from '../src/storage/types';
-import { escapeHtml, MAX_IMPORT_SIZE_BYTES } from '../src/storage/validation';
+import { escapeHtml, MAX_IMPORT_SIZE_BYTES, detectDocumentType } from '../src/storage/validation';
 
 describe('Batch 3 Storage and Data Portability Tests', () => {
   let storage: StorageService;
@@ -444,6 +444,220 @@ describe('Batch 3 Storage and Data Portability Tests', () => {
       expect(list.length).toBe(2);
       expect(list.some(a => a.profile.systemName === 'System 1')).toBe(true);
       expect(list.some(a => a.profile.systemName === 'System 2')).toBe(true);
+    });
+  });
+
+  describe('8. Batch 3.1 Atomic Backup and Volatile Mode Tests', () => {
+    it('detects document types accurately using detectDocumentType', () => {
+      expect(detectDocumentType(null)).toBe('unknown');
+      expect(detectDocumentType({ app: 'other-app' })).toBe('unknown');
+      expect(detectDocumentType({
+        app: APP_IDENTIFIER,
+        selections: { context: 'curriculum', stage: 'exploring', outputs: [] }
+      })).toBe('single-assessment');
+      expect(detectDocumentType({
+        app: APP_IDENTIFIER,
+        type: 'navigator-backup',
+        assessments: []
+      })).toBe('backup-archive');
+    });
+
+    it('routes both single assessments and backup archives seamlessly via importDocument', () => {
+      // 1. Single assessment
+      const single = {
+        app: APP_IDENTIFIER,
+        schemaVersion: 1,
+        id: 'single-1',
+        profile: { systemName: 'Unified Single' },
+        selections: { context: 'qa', stage: 'governance', outputs: [] },
+        pathwayId: 'qa-path',
+        pathwayName: 'QA Pathway',
+      };
+      const resSingle = storage.importDocument(JSON.stringify(single));
+      expect(resSingle.success).toBe(true);
+      expect(resSingle.type).toBe('single-assessment');
+      expect(resSingle.importedCount).toBe(1);
+
+      // 2. Backup archive
+      const backup = {
+        app: APP_IDENTIFIER,
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        type: 'navigator-backup',
+        assessments: [
+          {
+            app: APP_IDENTIFIER,
+            schemaVersion: 1,
+            id: 'backup-item-1',
+            profile: { systemName: 'Archive Item 1' },
+            selections: { context: 'research', stage: 'developing', outputs: [] },
+            pathwayId: 'research-path',
+            pathwayName: 'Research Pathway',
+          }
+        ]
+      };
+      const resBackup = storage.importDocument(JSON.stringify(backup));
+      expect(resBackup.success).toBe(true);
+      expect(resBackup.type).toBe('backup-archive');
+      expect(resBackup.importedCount).toBe(1);
+
+      const list = storage.getSavedAssessments();
+      expect(list.length).toBe(2);
+      expect(list.some(a => a.profile.systemName === 'Unified Single')).toBe(true);
+      expect(list.some(a => a.profile.systemName === 'Archive Item 1')).toBe(true);
+    });
+
+    it('rejects an entire backup archive atomically if any single record is invalid without partial writes', () => {
+      storage.saveAssessment({
+        profile: { systemName: 'Existing Pristine Record' },
+        selections: { context: 'curriculum', stage: 'exploring', outputs: [] },
+        pathwayId: 'curriculum-path',
+        pathwayName: 'Curriculum Path',
+      });
+
+      const archiveWithOneBad = {
+        app: APP_IDENTIFIER,
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        type: 'navigator-backup',
+        assessments: [
+          {
+            app: APP_IDENTIFIER,
+            schemaVersion: 1,
+            id: 'good-1',
+            profile: { systemName: 'Good Record 1' },
+            selections: { context: 'general', stage: 'governance', outputs: [] },
+            pathwayId: 'gen-path',
+            pathwayName: 'General Path',
+          },
+          {
+            app: APP_IDENTIFIER,
+            schemaVersion: 1,
+            id: 'bad-2',
+            profile: { systemName: 'Bad Record' },
+            selections: { context: 'INVALID_CONTEXT_XYZ', stage: 'governance', outputs: [] },
+            pathwayId: 'gen-path',
+            pathwayName: 'General Path',
+          }
+        ]
+      };
+
+      const res = storage.importBackup(JSON.stringify(archiveWithOneBad));
+      expect(res.success).toBe(false);
+      expect(res.importedCount).toBe(0);
+      expect(res.error).toContain('failed validation');
+
+      // Assert atomic guarantee: zero records from the archive were written!
+      const list = storage.getSavedAssessments();
+      expect(list.length).toBe(1);
+      expect(list[0].profile.systemName).toBe('Existing Pristine Record');
+      expect(list.some(a => a.profile.systemName === 'Good Record 1')).toBe(false);
+    });
+
+    it('rejects empty backup archives with an explicit error', () => {
+      const emptyArchive = {
+        app: APP_IDENTIFIER,
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        type: 'navigator-backup',
+        assessments: []
+      };
+
+      const res = storage.importBackup(JSON.stringify(emptyArchive));
+      expect(res.success).toBe(false);
+      expect(res.importedCount).toBe(0);
+      expect(res.error).toContain('zero assessment records');
+    });
+
+    it('handles duplicate IDs within an archive by generating unique non-colliding IDs', () => {
+      const duplicateIdsArchive = {
+        app: APP_IDENTIFIER,
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        type: 'navigator-backup',
+        assessments: [
+          {
+            app: APP_IDENTIFIER,
+            schemaVersion: 1,
+            id: 'same-id',
+            profile: { systemName: 'Dup Record 1' },
+            selections: { context: 'assessment', stage: 'exploring', outputs: [] },
+            pathwayId: 'assess-path',
+            pathwayName: 'Assessment Path',
+          },
+          {
+            app: APP_IDENTIFIER,
+            schemaVersion: 1,
+            id: 'same-id',
+            profile: { systemName: 'Dup Record 2' },
+            selections: { context: 'curriculum', stage: 'exploring', outputs: [] },
+            pathwayId: 'curr-path',
+            pathwayName: 'Curriculum Path',
+          }
+        ]
+      };
+
+      const res = storage.importBackup(JSON.stringify(duplicateIdsArchive));
+      expect(res.success).toBe(true);
+      expect(res.importedCount).toBe(2);
+
+      const list = storage.getSavedAssessments();
+      expect(list.length).toBe(2);
+      expect(list[0].id).not.toBe(list[1].id);
+    });
+
+    it('aborts backup restoration and reports failure when storage quota fails during restore', () => {
+      const quotaStorage = {
+        _map: new Map<string, string>(),
+        getItem(key: string) { return this._map.get(key) || null; },
+        setItem() { throw new Error('QuotaExceededError'); },
+        removeItem(key: string) { this._map.delete(key); },
+        clear() { this._map.clear(); },
+        key: () => null,
+        length: 0,
+      } as unknown as Storage;
+
+      const quotaService = new StorageService(quotaStorage);
+
+      const backup = {
+        app: APP_IDENTIFIER,
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        type: 'navigator-backup',
+        assessments: [
+          {
+            app: APP_IDENTIFIER,
+            schemaVersion: 1,
+            id: 'item-1',
+            profile: { systemName: 'Item 1' },
+            selections: { context: 'assessment', stage: 'exploring', outputs: [] },
+            pathwayId: 'assess-path',
+            pathwayName: 'Assessment Path',
+          }
+        ]
+      };
+
+      const res = quotaService.importBackup(JSON.stringify(backup));
+      expect(res.success).toBe(false);
+      expect(res.isVolatileStorage).toBe(true);
+      expect(res.error).toContain('Storage quota exceeded');
+    });
+
+    it('tracks persistent versus volatile storage status dynamically', () => {
+      const normalService = new StorageService();
+      expect(normalService.isVolatile()).toBe(false);
+
+      const blockedStorage = {
+        getItem() { throw new Error('SecurityError'); },
+        setItem() { throw new Error('SecurityError'); },
+        removeItem() { throw new Error('SecurityError'); },
+        clear() {},
+        key: () => null,
+        length: 0,
+      } as unknown as Storage;
+
+      const volatileService = new StorageService(blockedStorage);
+      expect(volatileService.isVolatile()).toBe(true);
     });
   });
 });

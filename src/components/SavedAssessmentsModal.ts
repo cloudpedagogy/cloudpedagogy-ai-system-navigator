@@ -20,8 +20,9 @@ export function renderSavedAssessmentsModal(
   modalEl.setAttribute('aria-modal', 'true');
   modalEl.setAttribute('aria-labelledby', 'modal-heading');
 
-  const updateModalContent = () => {
+  const updateModalContent = (status?: { text: string; isSuccess: boolean }) => {
     const list = storageService.getSavedAssessments();
+    const isVolatile = storageService.isVolatile();
 
     modalEl.innerHTML = `
       <div class="modal-dialog">
@@ -37,7 +38,7 @@ export function renderSavedAssessmentsModal(
           <div class="modal-actions-bar">
             <div class="import-export-group">
               <label class="btn btn-secondary btn-sm" for="import-json-input" style="cursor: pointer;">
-                ↑ Import Assessment JSON
+                ↑ Import JSON (Assessment or Backup)
               </label>
               <input type="file" id="import-json-input" accept=".json,application/json" style="display: none;" />
               
@@ -45,15 +46,21 @@ export function renderSavedAssessmentsModal(
                 ↓ Backup All (${list.length})
               </button>
             </div>
-            <div id="import-status-msg" class="import-status-msg" role="status" aria-live="polite"></div>
+            <div id="import-status-msg" class="import-status-msg ${status ? (status.isSuccess ? 'text-success' : 'text-danger') : ''}" role="status" aria-live="polite">${status ? escapeHtml(status.text) : ''}</div>
           </div>
 
-          <div class="storage-notice">
-            <span class="storage-icon">ℹ</span>
-            <div class="storage-notice-text">
-              Local Browser Storage: Records are saved locally in your current browser session and will be lost if browser cache or history is cleared. Export key assessments as JSON or Markdown for long-term records.
+          ${isVolatile ? `
+            <div class="storage-warning-box" role="alert">
+              <strong>Volatile Session Memory:</strong> Browser storage is unavailable or quota is exceeded. Assessments saved during this session will be lost when you close or reload this window. Export your assessments as JSON to retain permanent copies.
             </div>
-          </div>
+          ` : `
+            <div class="storage-notice">
+              <span class="storage-icon">ℹ</span>
+              <div class="storage-notice-text">
+                Local Browser Storage: Records are saved locally in your current browser session and will be lost if browser cache or history is cleared. Export key assessments as JSON or Markdown for long-term records.
+              </div>
+            </div>
+          `}
 
           ${list.length === 0 ? `
             <div class="empty-state">
@@ -214,26 +221,27 @@ export function renderSavedAssessmentsModal(
 
       try {
         const text = await file.text();
-        const importRes = storageService.importAssessmentFromJson(text);
+        const importRes = storageService.importDocument(text);
 
-        if (importRes.success && importRes.assessment) {
-          if (statusMsg) {
-            statusMsg.textContent = `✓ Successfully imported "${importRes.assessment.title}"`;
-            statusMsg.className = 'import-status-msg text-success';
+        if (importRes.success) {
+          const msg = importRes.type === 'backup-archive'
+            ? `✓ Successfully restored ${importRes.importedCount} assessment${importRes.importedCount === 1 ? '' : 's'} from backup archive`
+            : `✓ Successfully imported "${importRes.assessment?.title || 'assessment'}"`;
+          
+          if (importRes.assessment) {
+            options.onImportSuccess(importRes.assessment);
+          } else {
+            const updatedList = storageService.getSavedAssessments();
+            if (updatedList.length > 0) {
+              options.onImportSuccess(updatedList[0]);
+            }
           }
-          options.onImportSuccess(importRes.assessment);
-          updateModalContent();
+          updateModalContent({ text: msg, isSuccess: true });
         } else {
-          if (statusMsg) {
-            statusMsg.textContent = `✗ Import failed: ${importRes.error || 'Invalid format'}`;
-            statusMsg.className = 'import-status-msg text-danger';
-          }
+          updateModalContent({ text: `✗ Import failed: ${importRes.error || 'Invalid file format'}`, isSuccess: false });
         }
       } catch (err: unknown) {
-        if (statusMsg) {
-          statusMsg.textContent = `✗ Failed to read file: ${err instanceof Error ? err.message : String(err)}`;
-          statusMsg.className = 'import-status-msg text-danger';
-        }
+        updateModalContent({ text: `✗ Failed to read file: ${err instanceof Error ? err.message : String(err)}`, isSuccess: false });
       }
       fileInput.value = '';
     });

@@ -6,6 +6,7 @@ import { escapeHtml } from '../storage/validation';
 
 export interface StepResultsOptions {
   profile?: SystemProfile;
+  isVolatile?: boolean;
   onReset?: () => void;
   onExportMarkdown?: () => void;
   onExportJson?: () => void;
@@ -244,13 +245,23 @@ export function renderStepResults(
   const saveBtn = container.querySelector<HTMLButtonElement>('#save-assessment-btn');
   const feedbackMsg = container.querySelector<HTMLElement>('#save-feedback-msg');
 
+  const isVolatileStorage = Boolean(
+    options?.isVolatile || 
+    (typeof pathwayToolsOrResetOrOptions === 'object' && !Array.isArray(pathwayToolsOrResetOrOptions) && (pathwayToolsOrResetOrOptions as StepResultsOptions)?.isVolatile)
+  );
+
   if (saveBtn) {
     saveBtn.addEventListener('click', () => {
       if (onSaveAssessment) {
         onSaveAssessment();
         if (feedbackMsg) {
-          feedbackMsg.textContent = '✓ Assessment saved to browser history';
-          feedbackMsg.className = 'save-feedback-msg text-success';
+          if (isVolatileStorage) {
+            feedbackMsg.textContent = '⚠ Saved to temporary session memory (export JSON before closing)';
+            feedbackMsg.className = 'save-feedback-msg text-warning';
+          } else {
+            feedbackMsg.textContent = '✓ Assessment saved to browser history';
+            feedbackMsg.className = 'save-feedback-msg text-success';
+          }
         }
       }
     });
