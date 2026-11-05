@@ -52,7 +52,7 @@ export const pathways: Pathway[] = [
     id: 'governance-workflow-path',
     name: 'Strategic Governance Pathway',
     triggers: {
-      context: ['workflow-gov'],
+      context: ['workflow-gov', 'sustainability', 'maintainability', 'resilience', 'long-term viability', 'vendor dependency', 'infrastructure dependency', 'organisational sustainability', 'capability sustainability', 'system longevity', 'scaling review', 'pre-deployment review', 'operational sustainability'],
       stage: ['governance', 'reviewing'],
       output: ['risk-profile', 'decision-record'],
     },
@@ -61,6 +61,7 @@ export const pathways: Pathway[] = [
       'wf-gov-designer',
       'gov-risk-scanner',
       'ai-ethics-review',
+      'ai-sustainability-impact-review',
       'human-ai-decision',
       'ai-incident-register',
       'gov-maturity'
@@ -96,6 +97,7 @@ export const pathways: Pathway[] = [
     steps: [
       'gov-passport',
       'ai-ethics-review',
+      'ai-sustainability-impact-review',
       'research-wf',
       'human-ai-decision',
       'ai-incident-register',

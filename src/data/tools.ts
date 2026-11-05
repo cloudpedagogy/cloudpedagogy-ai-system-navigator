@@ -143,6 +143,23 @@ export const tools: Tool[] = [
     launchUrl: 'http://cloudpedagogy-ai-ethics-review.s3-website.eu-west-2.amazonaws.com/#/frameworks',
   },
   {
+    id: 'ai-sustainability-impact-review',
+    name: 'AI Sustainability Impact Review System',
+    layer: '1',
+    category: 'Governance Engineering',
+    description: 'Assess the long-term sustainability, maintainability, resilience, and wider organisational impact of AI-supported systems.',
+    whenToUse: 'Use when you need to review whether an AI-supported system can remain viable, maintainable, governable, and resilient over time before deployment, scaling, or ongoing institutional use.',
+    rationale: 'Complements ethics and assurance review by examining long-term sustainability risks including technical maintainability, organisational ownership, capability requirements, vendor dependency, environmental considerations, and social impact.',
+    outputs: [
+      'Sustainability impact review',
+      'Category risk scores',
+      'Priority mitigation actions',
+      'Decision notes',
+      'Review summary'
+    ],
+    launchUrl: 'http://cloudpedagogy-ai-sustainability-impact-review.s3-website.eu-west-2.amazonaws.com/'
+  },
+  {
     id: 'ai-incident-register',
     name: 'AI Incident Register',
     layer: '1',

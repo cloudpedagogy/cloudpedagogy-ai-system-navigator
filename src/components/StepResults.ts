@@ -14,7 +14,7 @@ export function renderStepResults(
 
   container.innerHTML = `
     <div class="step-header">
-      <h2 class="step-title">Recommended Pathway</h2>
+      <h2 class="step-title" tabindex="-1">Recommended Pathway</h2>
       <div class="pathway-summary">
         <div class="pathway-name">${pathway.name}</div>
         <p class="step-description">Follow these stages to move from defining your AI system through to implementation, governance, and evidence.</p>
@@ -83,18 +83,14 @@ export function renderStepResults(
       </div>
     </div>
 
-    <div style="margin-top: 4rem; padding-top: 2rem; border-top: 1px solid var(--border-color);">
-      <h3 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem;">Optional: Deepen governance and evidence</h3>
-      <p style="color: var(--text-muted); margin-bottom: 2rem;">If you need more detailed governance, risk analysis, or institutional evidence, continue with these steps.</p>
+    <div class="optional-pathway-section">
+      <h3 class="optional-pathway-title">Optional: Deepen governance and evidence</h3>
+      <p class="optional-pathway-desc">If you need more detailed governance, risk analysis, or institutional evidence, continue with these steps.</p>
       
-      <div class="tool-list" style="padding-left: 0;">
-        <style>
-          .optional-pathway .tool-list::before { display: none; }
-          .optional-pathway .tool-item { padding: 1.5rem 0; }
-        </style>
-        <div class="optional-pathway">
+      <div class="optional-pathway">
+        <div class="tool-list">
           ${optionalTools.map((tool) => `
-            <div class="tool-item" style="border-bottom: 1px solid var(--border-color); last-child { border-bottom: none; }">
+            <div class="tool-item">
               <div class="layer-badge layer-${tool.layer}-badge">Layer ${tool.layer}</div>
               <div class="tool-content">
                 <div class="tool-header">
@@ -116,8 +112,8 @@ export function renderStepResults(
     </div>
 
     <div class="button-group" style="margin-top: 3rem;">
-      <button class="btn btn-secondary" id="reset-btn">Start Over</button>
-      <button class="btn btn-primary" id="export-btn">Export pathway</button>
+      <button class="btn btn-secondary" id="reset-btn" type="button">Start Over</button>
+      <button class="btn btn-primary" id="export-btn" type="button">Export pathway</button>
     </div>
   `;
 

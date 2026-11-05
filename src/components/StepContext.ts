@@ -17,30 +17,46 @@ export function renderStepContext(
 
   container.innerHTML = `
     <div class="step-header">
-      <h2 class="step-title">What are you trying to do with AI?</h2>
+      <h2 class="step-title" tabindex="-1">What are you trying to do with AI?</h2>
       <p class="step-description">Your context determines the type of system and the pathway of tools required.</p>
     </div>
     <div class="decision-guidance">
       <strong>Why this matters:</strong>
       Selecting your system context maps out the precise oversight and accountability pathways required. Whether focusing on learning design or operational workflows, early contextual anchoring establishes a clear trajectory for assurance evidence, operational risk controls, and governance durability.
     </div>
-    <div class="options-grid">
-      ${options.map(opt => `
-        <div class="option-card ${selectedContext === opt.id ? 'selected' : ''}" data-id="${opt.id}">
-          <div class="option-name">${opt.name}</div>
-          <div class="option-explanation">${opt.explanation}</div>
-        </div>
-      `).join('')}
-    </div>
+    <fieldset class="step-fieldset">
+      <legend class="visually-hidden">Choose your AI system context</legend>
+      <div class="options-grid">
+        ${options.map(opt => `
+          <label class="option-card ${selectedContext === opt.id ? 'selected' : ''}" for="context-${opt.id}">
+            <div class="option-card-header">
+              <input 
+                type="radio" 
+                id="context-${opt.id}" 
+                name="context" 
+                value="${opt.id}" 
+                class="option-input option-radio" 
+                ${selectedContext === opt.id ? 'checked' : ''} 
+              />
+              <span class="option-name">${opt.name}</span>
+            </div>
+            <div class="option-explanation">${opt.explanation}</div>
+          </label>
+        `).join('')}
+      </div>
+    </fieldset>
     <div class="button-group">
-      <button class="btn btn-secondary" id="back-btn">Back</button>
-      <button class="btn btn-primary" id="next-btn" ${!selectedContext ? 'disabled' : ''}>Next</button>
+      <button class="btn btn-secondary" id="back-btn" type="button">Back</button>
+      <button class="btn btn-primary" id="next-btn" type="button" ${!selectedContext ? 'disabled' : ''}>Next</button>
     </div>
   `;
 
-  container.querySelectorAll('.option-card').forEach(card => {
-    card.addEventListener('click', () => {
-      onSelect(card.getAttribute('data-id') || '');
+  const radioInputs = container.querySelectorAll<HTMLInputElement>('input[name="context"]');
+  radioInputs.forEach(input => {
+    input.addEventListener('change', () => {
+      if (input.checked) {
+        onSelect(input.value);
+      }
     });
   });
 
