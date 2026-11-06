@@ -129,7 +129,7 @@ The Navigator is built around a **local-first, zero-leakage** data architecture:
 - Clicking **Reset Assessment** on Step 5 triggers a confirmation dialog to prevent accidental data loss.
 
 ### Saved Assessments Modal
-- Users can save completed assessments under `cloudpedagogy_navigator_saved_assessments_v1`.
+- Users can save completed assessments under `cloudpedagogy_navigator_saved_v1`.
 - Access the modal from the header button (showing live badge count) or Step 5.
 - **Reopen**: Restores a saved assessment directly into the wizard.
 - **Duplicate as Draft**: Clones an existing assessment as a fresh draft with `(Copy)` suffix.
