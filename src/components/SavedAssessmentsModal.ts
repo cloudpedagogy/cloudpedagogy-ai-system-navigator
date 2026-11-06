@@ -13,6 +13,8 @@ export function renderSavedAssessmentsModal(
   container: HTMLElement,
   options: SavedAssessmentsModalOptions
 ) {
+  const triggerElement = document.activeElement as HTMLElement | null;
+
   const modalEl = document.createElement('div');
   modalEl.className = 'modal-backdrop';
   modalEl.id = 'saved-assessments-modal';
@@ -258,12 +260,22 @@ export function renderSavedAssessmentsModal(
   };
   window.addEventListener('keydown', handleKeyDown);
 
+  // Click backdrop dismiss
+  const handleBackdropClick = (e: MouseEvent) => {
+    if (e.target === modalEl) {
+      options.onClose();
+    }
+  };
+  modalEl.addEventListener('click', handleBackdropClick);
+
   // Focus trap / initial focus on close button
   modalEl.querySelector<HTMLElement>('#modal-close-btn')?.focus();
 
   // Return cleanup function
   return () => {
     window.removeEventListener('keydown', handleKeyDown);
+    modalEl.removeEventListener('click', handleBackdropClick);
     modalEl.remove();
+    triggerElement?.focus();
   };
 }

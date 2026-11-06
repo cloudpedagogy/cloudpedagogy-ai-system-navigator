@@ -104,6 +104,8 @@ h1 {
 .step-description {
   color: var(--text-muted);
   font-size: 1rem;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* Options Grid */
@@ -263,6 +265,8 @@ h1 {
   font-size: 1.25rem;
   font-weight: 700;
   margin-bottom: 0.5rem;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* Pathway Journey Styling */
@@ -874,6 +878,8 @@ h1 {
 .profile-summary-title {
   font-size: 1rem;
   color: var(--accent-color);
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .profile-label {
@@ -897,6 +903,8 @@ h1 {
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
   color: #334155;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .profile-summary-desc {
@@ -904,6 +912,8 @@ h1 {
   color: var(--text-color);
   margin: 0.35rem 0 0.5rem;
   line-height: 1.4;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .profile-risk-note {
@@ -1103,6 +1113,8 @@ h1 {
   font-weight: 700;
   color: var(--accent-color);
   margin: 0 0 0.25rem 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .saved-meta {
@@ -1118,6 +1130,8 @@ h1 {
   color: var(--text-color);
   margin: 0.5rem 0;
   line-height: 1.4;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .saved-tags {
@@ -1133,6 +1147,8 @@ h1 {
   padding: 0.15rem 0.5rem;
   border-radius: 4px;
   color: #334155;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .saved-card-actions {

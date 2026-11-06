@@ -578,4 +578,39 @@ describe('Wizard navigation, selection state, and accessibility', () => {
     expect(app.getState().context).toBe('');
     expect(document.querySelector('.step-title')?.textContent).toBe('Design your AI-supported system');
   });
+
+  it('restores focus to trigger element and closes when clicking modal backdrop or close button', () => {
+    const app = new App('app');
+    app.init();
+
+    const headerBtn = container.querySelector<HTMLButtonElement>('#header-saved-btn');
+    expect(headerBtn).toBeDefined();
+
+    // Focus header button and open modal
+    headerBtn?.focus();
+    expect(document.activeElement).toBe(headerBtn);
+    headerBtn?.click();
+
+    const modal = document.querySelector<HTMLDivElement>('#saved-assessments-modal');
+    expect(modal).toBeDefined();
+
+    // Initial focus should be on the close button
+    const closeBtn = modal?.querySelector<HTMLButtonElement>('#modal-close-btn');
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Test backdrop click dismiss: clicking backdrop itself (target === modal) closes modal
+    modal?.click();
+    expect(document.querySelector('#saved-assessments-modal')).toBeNull();
+
+    // Focus must be restored to headerBtn
+    expect(document.activeElement).toBe(headerBtn);
+
+    // Open again and test close button restoration
+    headerBtn?.click();
+    expect(document.querySelector('#saved-assessments-modal')).toBeDefined();
+    const closeBtn2 = document.querySelector<HTMLButtonElement>('#modal-close-btn');
+    closeBtn2?.click();
+    expect(document.querySelector('#saved-assessments-modal')).toBeNull();
+    expect(document.activeElement).toBe(headerBtn);
+  });
 });

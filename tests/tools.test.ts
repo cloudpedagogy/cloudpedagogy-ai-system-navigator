@@ -70,4 +70,22 @@ describe('Tools registry regression tests', () => {
       expect(found, `Tool ${id} should be present in tools.ts`).toBeDefined();
     }
   });
+
+  it('validates launch URLs for all tools (valid AWS S3 website endpoint or placeholder for in-development tools)', () => {
+    let placeholderCount = 0;
+    let liveUrlCount = 0;
+
+    for (const tool of tools) {
+      if (tool.launchUrl === '#') {
+        placeholderCount++;
+        expect(['integration-sdk', 'course-engine']).toContain(tool.id);
+      } else {
+        liveUrlCount++;
+        expect(tool.launchUrl).toMatch(/^http:\/\/.*\.s3-website/);
+      }
+    }
+
+    expect(placeholderCount).toBe(2);
+    expect(liveUrlCount).toBe(27);
+  });
 });
